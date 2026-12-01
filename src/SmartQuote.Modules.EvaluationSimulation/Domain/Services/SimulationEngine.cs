@@ -1,4 +1,4 @@
-﻿using SmartQuote.Modules.EvaluationSimulation.Domain.Model.Aggregates;
+using SmartQuote.Modules.EvaluationSimulation.Domain.Model.Aggregates;
 using SmartQuote.Modules.EvaluationSimulation.Domain.Model.Entities;
 using SmartQuote.Modules.EvaluationSimulation.Domain.Model.Enums;
 using SmartQuote.Modules.EvaluationSimulation.Domain.Model.ValueObjects;
@@ -14,7 +14,7 @@ public class SimulationEngine
     {
         var fingerprint = InputFingerprint.FromParts(dataset.CalculateFingerprint(exchangeRate, operationDate).Value, scenario.CalculateDefinitionFingerprint().Value);
 
-        var run = SimulationRun.Create(scenario.Id, scenario.Version, fingerprint, dataset.Request, dataset.Quotations, exchangeRate);
+        var run = SimulationRun.Create(scenario.Id, scenario.Version, fingerprint, dataset.Request, dataset.Quotations, exchangeRate, operationDate);
 
         foreach (var evaluation in EvaluateCandidates(scenario.Criteria, dataset, exchangeRate, operationDate))
             run.AddEvaluation(evaluation);

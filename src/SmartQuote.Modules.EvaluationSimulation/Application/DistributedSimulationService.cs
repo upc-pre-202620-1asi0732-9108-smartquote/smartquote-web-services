@@ -18,7 +18,7 @@ public sealed class DistributedSimulationService(EvaluationPreparationService pr
         var existing = await runs.FindByFingerprintAsync(InputFingerprint.FromParts(fingerprint.Value, "DistributedByItem"), ct);
         if (existing is not null) return new(existing.Id, false);
         var distribution = engine.Evaluate(p.Scenario, p.Dataset, p.Rate, p.Today);
-        var run = SimulationRun.Create(p.Scenario.Id, p.Scenario.Version, fingerprint, p.Dataset.Request, p.Dataset.Quotations, p.Rate);
+        var run = SimulationRun.Create(p.Scenario.Id, p.Scenario.Version, fingerprint, p.Dataset.Request, p.Dataset.Quotations, p.Rate, p.Today);
         run.AttachDistribution(distribution); await runs.AddAsync(run, ct); await work.CompleteAsync(ct);
         return new(run.Id, true);
     }

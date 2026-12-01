@@ -118,7 +118,7 @@ public sealed class AdvancedPurchasingAcceptanceTests
     private static object MultiPayload() => new { requiredDate = DateTime.UtcNow.AddDays(7).ToString("yyyy-MM-dd"), priority = "Normal",
         items = new[] { "Alimento crecimiento", "Alimento inicio" }.Select(description => new { description, quantity = 100m, unitOfMeasure = "kg",
             requirements = new[] { new { name = "Proteína mínima", @operator = "GreaterThanOrEqual", expectedValue = "20", unitOfMeasure = "%", isMandatory = true } } }).ToArray() };
-    private static async Task<JsonElement> Distributed(StoryFlow f, bool usd = false, bool incomplete = false)
+    internal static async Task<JsonElement> Distributed(StoryFlow f, bool usd = false, bool incomplete = false)
     {
         await f.Create(true, MultiPayload()); await f.Quote(incomplete ? "multi-short.pdf" : usd ? "multi-usd.pdf" : "multi.pdf"); await f.Quote(incomplete ? "multi-other-short.pdf" : "multi-other.pdf");
         var criteria = new List<object>(); var order = 1;

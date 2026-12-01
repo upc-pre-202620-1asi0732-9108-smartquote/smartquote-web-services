@@ -10,6 +10,7 @@ using SmartQuote.Modules.EvaluationSimulation.Infrastructure.Persistence.EFC.Con
 using SmartQuote.Modules.EvaluationSimulation.Infrastructure.Persistence.EFC.Repositories;
 using SmartQuote.Modules.EvaluationSimulation.Infrastructure.ReferenceReaders;
 using SmartQuote.Modules.EvaluationSimulation.Infrastructure.ExchangeRates;
+using SmartQuote.Modules.EvaluationSimulation.Infrastructure.Export;
 
 namespace SmartQuote.Modules.EvaluationSimulation;
 
@@ -42,6 +43,9 @@ public static class EvaluationSimulationModule
         services.AddScoped<SimulationValidityService>();
         services.AddScoped<ScenarioApplicationService>();
         services.AddScoped<SimulationApplicationService>();
+        services.AddScoped<HistoricalSimulationReader>();
+        services.AddScoped<HistoricalSimulationComparison>();
+        services.AddScoped<ISimulationWorkbookExporter, OpenXmlSimulationWorkbookExporter>();
         services.AddScoped<EvaluationPreparationService>();
         services.AddScoped<SensitivityAnalysisService>();
         services.AddScoped<DistributedSimulationEngine>();
