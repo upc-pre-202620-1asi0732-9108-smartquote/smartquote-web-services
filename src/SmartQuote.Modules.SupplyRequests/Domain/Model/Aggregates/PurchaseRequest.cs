@@ -87,7 +87,7 @@ public class PurchaseRequest : AggregateRoot<PurchaseRequestId>
     }
 
     public static PurchaseRequest CreateDraft(UserId requesterId, DateOnly requiredDate, RequestPriority priority,
-        IEnumerable<RequestedItem> items, Guid occurrenceId, DateTimeOffset now)
+        IEnumerable<RequestedItem> items, Guid? occurrenceId, DateTimeOffset now)
     {
         var request = new PurchaseRequest { Id = new(Guid.NewGuid()), RequesterId = requesterId,
             RequiredDate = requiredDate, Priority = priority, Status = RequestStatus.Draft, Version = 1,
@@ -100,11 +100,17 @@ public class PurchaseRequest : AggregateRoot<PurchaseRequestId>
     public void UpdateDraft(DateOnly requiredDate, RequestPriority priority, IEnumerable<RequestedItem> items, DateTimeOffset now)
     {
         if (Status != RequestStatus.Draft) throw new DomainException("Only a draft can be edited.");
-        var validated = CreateDraft(RequesterId, requiredDate, priority, items, ScheduleOccurrenceId ?? Guid.Empty, now);
+        var validated = CreateDraft(RequesterId, requiredDate, priority, items, ScheduleOccurrenceId, now);
         RequiredDate = requiredDate;
         Priority = priority;
         _items.Clear();
         _items.AddRange(validated.Items);
+        Touch(now);
+    }
+
+    public void MarkDraftEdited(DateTimeOffset now)
+    {
+        if (Status != RequestStatus.Draft) throw new DomainException("Only a draft can be edited.");
         Touch(now);
     }
 
@@ -115,7 +121,7 @@ public class PurchaseRequest : AggregateRoot<PurchaseRequestId>
         if (_items.Count == 0 || _items.Any(i => !i.HasMandatoryRequirement()))
             throw new DomainException("Each request item needs a mandatory requirement.");
         Status = RequestStatus.Submitted;
-        _statusHistory.Add(RequestStatusEntry.Create(RequestStatus.Draft, Status, RequesterId, "Specialist confirmed recurring request."));
+        _statusHistory.Add(RequestStatusEntry.Create(RequestStatus.Draft, Status, RequesterId, ScheduleOccurrenceId.HasValue ? "Specialist confirmed recurring request." : "Specialist confirmed purchase request draft."));
         Touch(now);
         AddDomainEvent(new PurchaseRequestSubmitted(Id, RequesterId, now));
     }

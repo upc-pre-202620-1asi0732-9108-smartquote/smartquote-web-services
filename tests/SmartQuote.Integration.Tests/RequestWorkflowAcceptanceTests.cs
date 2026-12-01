@@ -21,7 +21,7 @@ public sealed class WorkflowClock(DateTimeOffset now) : TimeProvider
 }
 
 [Collection("API integration"), Trait("Category", "Integration")]
-public sealed class RequestWorkflowAcceptanceTests
+public sealed partial class RequestWorkflowAcceptanceTests
 {
     private static async Task Seed(StoryFlow f, Guid? extraAnalyst = null, AccountStatus extraStatus = AccountStatus.Active)
     {

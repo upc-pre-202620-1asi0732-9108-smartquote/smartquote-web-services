@@ -7,9 +7,7 @@ using SmartQuote.API.SupplyRequests.Domain.Model.Commands;
 
 namespace SmartQuote.API.SupplyRequests.Application;
 
-public sealed class RecurringRequestsService(ISupplyWorkflowStore store, IPurchaseRequestRepository requests,
-    ISupplyRequestsUnitOfWork uow, IRequestUserDirectory users, ICurrentUser actor, TimeProvider clock,
-    IDomainEventDispatcher events)
+public sealed class RecurringRequestsService(ISupplyWorkflowStore store, ISupplyRequestsUnitOfWork uow, IRequestUserDirectory users, ICurrentUser actor, TimeProvider clock)
 {
     private async Task RequireOwnerRole(CancellationToken ct)
     {
@@ -52,38 +50,7 @@ public sealed class RecurringRequestsService(ISupplyWorkflowStore store, IPurcha
         await lease.CommitAsync(ct);
         return lease.Schedule;
     }
-    public async Task EditDraftAsync(Guid id, RegisterPurchaseRequestCommand command, long version, CancellationToken ct)
-    {
-        await RequireOwnerRole(ct);
-        var request = await OwnedRequest(id, ct);
-        RequestCollaborationService.CheckVersion(request.Version, version);
-        request.UpdateDraft(command.RequiredDate, command.Priority, command.Items.Select(PurchaseRequestCommandService.BuildRequestedItem), clock.GetUtcNow());
-        await uow.CompleteAsync(ct);
-    }
-    public async Task SubmitAsync(Guid id, long version, CancellationToken ct)
-    {
-        await RequireOwnerRole(ct);
-        var request = await OwnedRequest(id, ct);
-        RequestCollaborationService.CheckVersion(request.Version, version);
-        var timeZone = "America/Lima";
-        // Recover the originating schedule without requiring its ongoing activation.
-        if (request.ScheduleOccurrenceId.HasValue)
-        {
-            var schedule = await store.GetScheduleForOccurrenceAsync(request.ScheduleOccurrenceId.Value, ct);
-            timeZone = schedule?.TimeZoneId ?? timeZone;
-        }
-        var now = clock.GetUtcNow();
-        request.Submit(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, TimeZoneInfo.FindSystemTimeZoneById(timeZone)).DateTime), now);
-        await uow.CompleteAsync(ct);
-        await events.DispatchAsync(request.DomainEvents, ct);
-        request.ClearDomainEvents();
-    }
-    private async Task<PurchaseRequest> OwnedRequest(Guid id, CancellationToken ct)
-    {
-        var request = await requests.GetByIdAsync(new(id), ct) ?? throw new NotFoundException("Request was not found.");
-        if (request.RequesterId.Value != actor.UserId) throw new UnauthorizedAccessException();
-        return request;
-    }
+
 }
 
 // System use case: no HTTP identity and no automatic submission to purchasing.

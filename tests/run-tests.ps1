@@ -1,5 +1,5 @@
 param(
-    [ValidatePattern('^(All|US\d{2}|TS\d{2})$')][string]$Story = 'All',
+    [ValidatePattern('^(All|US(?:-TB)?\d{2}|TS\d{2})$')][string]$Story = 'All',
     [ValidateSet('All','Unit','Contract','Integration')][string]$Level = 'All',
     [string]$ClientCommand = '',
     [string]$ClientDirectory = '',
@@ -16,7 +16,7 @@ $apiProcess = $null
 $startedContainer = $false
 $variables = @('SMARTQUOTE_TEST_CONNECTION','SMARTQUOTE_JWT_KEY_FILE','SMARTQUOTE_KEY_FILE','SMARTQUOTE_API_URL',
     'ConnectionStrings__DefaultConnection','Jwt__SigningKey','Jwt__Issuer','Jwt__Audience','AI__Provider',
-    'Database__ApplyMigrations','ASPNETCORE_ENVIRONMENT','Logging__LogLevel__Default','SMARTQUOTE_BOOTSTRAP_PASSWORD',
+    'Database__ApplyMigrations','SupplyRequests__Recurrence__PollSeconds','ASPNETCORE_ENVIRONMENT','Logging__LogLevel__Default','SMARTQUOTE_BOOTSTRAP_PASSWORD',
     'SMARTQUOTE_E2E_AUTH','SMARTQUOTE_E2E_REAL','SMARTQUOTE_E2E_STUB','VITE_API_BASE_URL','ASPNETCORE_CONTENTROOT',
     'SMARTQUOTE_WEB_PORT','Cors__AllowedOrigins__0','Cors__AllowedOrigins__1')
 $previous = @{}
@@ -55,6 +55,7 @@ try {
         $env:Jwt__SigningKey=$key; $env:Jwt__Issuer='SmartQuote'; $env:Jwt__Audience='SmartQuote.Clients'
         $env:AI__Provider='Stub'; $env:Database__ApplyMigrations='true'; $env:ASPNETCORE_ENVIRONMENT='Development'
         $env:Logging__LogLevel__Default='Warning'
+        $env:SupplyRequests__Recurrence__PollSeconds='5'
         # API y navegador comparten hostname: SameSite=Lax funciona en HTTP local.
         $apiPort=Free-Port; $env:SMARTQUOTE_API_URL="http://localhost:$apiPort"
         $env:SMARTQUOTE_WEB_PORT=Free-Port
@@ -78,7 +79,8 @@ try {
     }
     if (-not $ClientOnly) {
         $filterParts=@()
-        if ($Story -ne 'All') { $filterParts += "Story=$Story" }
+        if ($Story -match '^US-TB\d{2}$') { $filterParts += "(Story=$Story|Category=$Story)" }
+        elseif ($Story -ne 'All') { $filterParts += "Story=$Story" }
         if ($Level -ne 'All') { $filterParts += "Category=$Level" }
         $arguments=@('test','SmartQuote.sln','--configuration','Release','--no-build','--logger','trx','--results-directory',$results)
         if ($Coverage) { $arguments+=@('--collect','Code Coverage;Format=Cobertura','--settings','tests/coverage.runsettings') }

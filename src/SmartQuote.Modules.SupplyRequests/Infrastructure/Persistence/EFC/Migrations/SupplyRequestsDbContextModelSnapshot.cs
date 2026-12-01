@@ -86,6 +86,55 @@ namespace SmartQuote.Modules.SupplyRequests.Infrastructure.Persistence.EFC.Migra
                     b.ToTable("purchase_requests", "supply_requests");
                 });
 
+            modelBuilder.Entity("SmartQuote.API.SupplyRequests.Domain.Model.Aggregates.PurchaseRequestDraft", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("content_v1");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
+                    b.Property<Guid?>("RecurringRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recurring_request_id");
+
+                    b.Property<Guid?>("SubmittedRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("submitted_request_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_purchase_request_drafts");
+
+                    b.HasIndex("RecurringRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_purchase_request_drafts_recurring_request_id");
+
+                    b.HasIndex("SubmittedRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_purchase_request_drafts_submitted_request_id");
+
+                    b.HasIndex("OwnerId", "UpdatedAt")
+                        .HasDatabaseName("ix_purchase_request_drafts_owner_id_updated_at");
+
+                    b.ToTable("purchase_request_drafts", "supply_requests");
+                });
+
             modelBuilder.Entity("SmartQuote.API.SupplyRequests.Domain.Model.Aggregates.RecurringRequestSchedule", b =>
                 {
                     b.Property<Guid>("Id")
