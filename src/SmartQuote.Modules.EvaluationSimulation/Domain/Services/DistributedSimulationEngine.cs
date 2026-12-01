@@ -10,10 +10,51 @@ public sealed class DistributedSimulationEngine(SimulationEngine scorer)
 {
     public DistributedSimulationResult Evaluate(EvaluationScenario scenario, EvaluationDataset dataset, ExchangeRateSnapshot? rate, DateOnly today)
     {
-        if (dataset.Request.Items.Count < 2) throw new DomainException("Distributed purchasing requires at least two requested items.");
-        if (dataset.Quotations.Count(q => !q.ValidUntil.HasValue || q.ValidUntil >= today) < 2)
+        if (CountCurrent(dataset, today) < 2)
             throw new DomainException("At least two current verified quotations are required.");
-        var allocations = new List<DistributedAllocation>(); var candidates = new List<DistributedCandidate>(); var uncovered = new List<string>();
+        return EvaluateCore(scenario, dataset, rate, today, null).Automatic;
+    }
+
+    public DistributedSimulationPreview Preview(EvaluationScenario scenario, EvaluationDataset dataset,
+        ExchangeRateSnapshot? rate, DateOnly today, DistributedPin pin)
+    {
+        pin.EnsureReferences(dataset.Request.Items.Select(item => item.SourceRequestedItemId),
+            dataset.Quotations.Select(quote => quote.QuotationId));
+
+        var (automatic, pinned) = EvaluateCore(scenario, dataset, rate, today, pin);
+        var issues = new List<DistributedPreviewIssue>();
+        var hasEnoughCurrent = CountCurrent(dataset, today) >= 2;
+        if (!hasEnoughCurrent)
+            issues.Add(new("INSUFFICIENT_CURRENT_QUOTATIONS", null, "Se requieren al menos dos cotizaciones verificadas y vigentes."));
+        if (pinned is null)
+        {
+            var candidate = automatic.Candidates.Single(c => c.ItemId == pin.RequestedItemId && c.QuotationId == pin.QuotationId);
+            issues.AddRange(candidate.Exclusions.Select(reason => new DistributedPreviewIssue("PIN_INELIGIBLE", pin.RequestedItemId, reason)));
+        }
+        foreach (var id in automatic.UncoveredItemIds.Where(id => id != pin.RequestedItemId))
+            issues.Add(new("ITEM_NOT_COVERED", id, "Ninguna cotización elegible cubre por completo este ítem."));
+
+        var baseline = new DistributedPreviewCombination(automatic.CanApprove && hasEnoughCurrent,
+            automatic.Allocations, automatic.UncoveredItemIds, automatic.TotalPen);
+        if (!baseline.IsComplete || pinned is null)
+            return new(pin, false, baseline, null, null, automatic.Candidates, issues);
+
+        var selected = automatic.Allocations.Select(a => a.RequestedItemId == pin.RequestedItemId ? pinned : a).ToArray();
+        var total = selected.Sum(a => a.AmountPen);
+        return new(pin, true, baseline, new(true, selected, [], total), total - automatic.TotalPen, automatic.Candidates, []);
+    }
+
+    private static int CountCurrent(EvaluationDataset dataset, DateOnly today) =>
+        dataset.Quotations.Count(q => !q.ValidUntil.HasValue || q.ValidUntil >= today);
+
+    private (DistributedSimulationResult Automatic, DistributedAllocation? Pinned) EvaluateCore(EvaluationScenario scenario,
+        EvaluationDataset dataset, ExchangeRateSnapshot? rate, DateOnly today, DistributedPin? pin)
+    {
+        if (dataset.Request.Items.Count < 2) throw new DomainException("Distributed purchasing requires at least two requested items.");
+        var allocations = new List<DistributedAllocation>();
+        var candidates = new List<DistributedCandidate>();
+        var uncovered = new List<string>();
+        DistributedAllocation? pinned = null;
         foreach (var item in dataset.Request.Items)
         {
             var applicable = scenario.Criteria.Where(c => c.Category != CriterionCategory.TechnicalCompliance ||
@@ -48,16 +89,33 @@ public sealed class DistributedSimulationEngine(SimulationEngine scorer)
             foreach (var e in scored) candidates.Add(new(item.SourceRequestedItemId, e.QuotationId,
                 eligibleQuotes.Single(q => q.QuotationId == e.QuotationId).Lines[0].SourceQuotationLineId, e.IsEligible,
                 e.TotalScore.Value, e.ExclusionReasons.Select(r => r.Explanation).ToList()));
-            var winner = scored.Where(e => e.IsEligible).OrderByDescending(e => e.TotalScore.Value).ThenBy(e => e.QuotationId, StringComparer.Ordinal).FirstOrDefault();
-            if (winner is null) { uncovered.Add(item.SourceRequestedItemId); continue; }
-            var selected = eligibleQuotes.Single(q => q.QuotationId == winner.QuotationId); var selectedLine = selected.Lines[0];
-            var unitPen = selected.Currency == "PEN" ? selectedLine.UnitPrice : rate?.Rate * selectedLine.UnitPrice
-                ?? throw new DomainException("USD requires preserved official exchange-rate evidence.");
-            allocations.Add(new(item.SourceRequestedItemId, selected.QuotationId, selectedLine.SourceQuotationLineId!, selected.SupplierAccountId!.Value,
-                selected.SupplierEligibilityVersion, selected.SupplierBusinessName, selected.SupplierTaxIdentifier, item.Description, item.Quantity,
-                item.UnitOfMeasure, selected.Currency, selectedLine.UnitPrice, item.Quantity * selectedLine.UnitPrice, unitPen,
-                decimal.Round(item.Quantity * unitPen, 4, MidpointRounding.AwayFromZero), winner.TotalScore.Value, selected.DeliveryLeadTimeDays));
+            var ranked = scored.Where(e => e.IsEligible).OrderByDescending(e => e.TotalScore.Value)
+                .ThenBy(e => e.QuotationId, StringComparer.Ordinal).ToArray();
+            if (ranked.Length == 0) { uncovered.Add(item.SourceRequestedItemId); continue; }
+            var winner = ranked[0];
+            var winningQuote = eligibleQuotes.Single(q => q.QuotationId == winner.QuotationId);
+            var automatic = Allocate(item, winningQuote, winner.TotalScore.Value, rate);
+            allocations.Add(automatic);
+            if (pin?.RequestedItemId == item.SourceRequestedItemId)
+            {
+                var chosen = ranked.SingleOrDefault(e => e.QuotationId == pin.QuotationId);
+                if (chosen is not null)
+                    pinned = chosen == winner ? automatic : Allocate(item,
+                        eligibleQuotes.Single(q => q.QuotationId == chosen.QuotationId), chosen.TotalScore.Value, rate);
+            }
         }
-        return new(uncovered.Count == 0, uncovered, allocations, candidates, allocations.Sum(a => a.AmountPen));
+        return (new(uncovered.Count == 0, uncovered, allocations, candidates, allocations.Sum(a => a.AmountPen)), pinned);
+    }
+
+    private static DistributedAllocation Allocate(RequestItemSnapshotData item, QuotationEvaluationSnapshot quote,
+        decimal score, ExchangeRateSnapshot? rate)
+    {
+        var line = quote.Lines[0];
+        var unitPen = quote.Currency == "PEN" ? line.UnitPrice : rate?.Rate * line.UnitPrice
+            ?? throw new DomainException("USD requires preserved official exchange-rate evidence.");
+        return new(item.SourceRequestedItemId, quote.QuotationId, line.SourceQuotationLineId!, quote.SupplierAccountId!.Value,
+            quote.SupplierEligibilityVersion, quote.SupplierBusinessName, quote.SupplierTaxIdentifier, item.Description, item.Quantity,
+            item.UnitOfMeasure, quote.Currency, line.UnitPrice, item.Quantity * line.UnitPrice, unitPen,
+            decimal.Round(item.Quantity * unitPen, 4, MidpointRounding.AwayFromZero), score, quote.DeliveryLeadTimeDays);
     }
 }

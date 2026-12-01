@@ -58,13 +58,13 @@ public sealed partial class PurchaseFlowSteps
         _historyTarget = await ExecuteHistoryScenario($"/api/v1/evaluation-scenarios/{next.Body.GetProperty("scenarioId")}");
     }
 
-    private async Task UploadAndVerifyHistoryQuote(string requestPath, Guid itemId)
+    private async Task<Guid> UploadAndVerifyHistoryQuote(string requestPath, Guid itemId, bool meetsRequirement = true)
     {
         byte[] bytes;
         // The development extractor uses the PDF hash as a fixture specification. Choose
         // documents that match the BDD request's documented "contains a" test requirement.
         do { bytes = Encoding.ASCII.GetBytes($"%PDF-1.4\n% BDD history {Guid.NewGuid():N}\n%%EOF\n"); }
-        while (!Convert.ToHexStringLower(SHA256.HashData(bytes))[..8].Contains('a'));
+        while (Convert.ToHexStringLower(SHA256.HashData(bytes))[..8].Contains('a') != meetsRequirement);
         using var form = new MultipartFormDataContent();
         using var pdf = new ByteArrayContent(bytes);
         pdf.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
@@ -91,8 +91,14 @@ public sealed partial class PurchaseFlowSteps
         {
             var enabled = await SendJsonAsync(HttpMethod.Post, supplierPath + "/enable",
                 new { reason = "History test supplier", expectedVersion = supplier.Body.GetProperty("version") }, "PurchaseManager");
-            Assert.Equal(HttpStatusCode.OK, enabled.Status);
+            // BDD features share the local stub supplier. A concurrent feature may have enabled it first.
+            var updated = enabled.Status == HttpStatusCode.Conflict
+                ? await SendAsync(HttpMethod.Get, supplierPath, "PurchaseManager")
+                : enabled;
+            Assert.Equal(HttpStatusCode.OK, updated.Status);
+            Assert.Equal("Enabled", updated.Body.GetProperty("status").GetString());
         }
+        return quote.GetProperty("quotationId").GetGuid();
     }
 
     private async Task<Guid> ExecuteHistoryScenario(string path)

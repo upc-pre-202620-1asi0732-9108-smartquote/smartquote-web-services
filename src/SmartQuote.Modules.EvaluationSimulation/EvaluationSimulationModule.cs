@@ -27,7 +27,9 @@ public static class EvaluationSimulationModule
 
         services.AddScoped<IEvaluationSimulationUnitOfWork, EvaluationSimulationUnitOfWork>();
         services.AddScoped<IEvaluationScenarioRepository, EvaluationScenarioRepository>();
-        services.AddScoped<ISimulationRunRepository, SimulationRunRepository>();
+        services.AddScoped<SimulationRunRepository>();
+        services.AddScoped<ISimulationRunRepository>(provider => provider.GetRequiredService<SimulationRunRepository>());
+        services.AddScoped<ISavedSimulationReferenceReader>(provider => provider.GetRequiredService<SimulationRunRepository>());
         services.AddScoped<IPurchaseRequestSnapshotReader, SupplyRequestSnapshotAdapter>();
         services.AddScoped<IVerifiedQuotationSnapshotReader, VerifiedQuotationSnapshotAdapter>();
         services.TryAddSingleton(TimeProvider.System);

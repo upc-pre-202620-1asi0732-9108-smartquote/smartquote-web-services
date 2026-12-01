@@ -60,6 +60,47 @@ public class AdvancedPurchasingTests
             new("USD", "PEN", 3.5m, "V", new(2026, 10, 20), "SUNAT", DateTimeOffset.UtcNow), new(2026, 10, 20));
         Assert.False(result.CanApprove); Assert.Single(result.UncoveredItemIds); Assert.Single(result.Allocations);
     }
+    // US-TB04 E1: variant pricing uses the same USD evidence and retains the unpinned item.
+    [Fact, Trait("Story", "US-TB04"), Trait("Scenario", "E1")]
+    public void PinChangesOnlyTheSpecifiedAllocation()
+    {
+        var (scenario, data) = Fixture();
+        var date = new DateOnly(2026, 10, 20);
+        var rate = new ExchangeRateSnapshot("USD", "PEN", 3.5m, "V", date, "SUNAT", DateTimeOffset.UtcNow);
+        var pin = new DistributedPin(data.Request.Items[0].SourceRequestedItemId, data.Quotations[1].QuotationId);
+        var result = new DistributedSimulationEngine(new()).Preview(scenario, data, rate, date, pin);
+
+        Assert.True(result.CanUseVariant);
+        Assert.NotNull(result.Variant);
+        Assert.Equal(55m, result.Baseline.TotalPen);
+        Assert.Equal(70m, result.Variant.TotalPen);
+        Assert.Equal(15m, result.DifferencePen);
+        Assert.Equal(pin.QuotationId, result.Variant.Allocations[0].QuotationId);
+        Assert.Equal(result.Baseline.Allocations[1], result.Variant.Allocations[1]);
+    }
+
+    // US-TB04 E2: a pin cannot override supplier eligibility.
+    [Theory, Trait("Story", "US-TB04"), Trait("Scenario", "E2")]
+    [InlineData("Suspended")]
+    [InlineData("Expired")]
+    public void PinCannotOverrideSupplierEligibilityOrValidity(string restriction)
+    {
+        var (scenario, data) = Fixture();
+        var date = new DateOnly(2026, 10, 20);
+        var rate = new ExchangeRateSnapshot("USD", "PEN", 3.5m, "V", date, "SUNAT", DateTimeOffset.UtcNow);
+        var quote = data.Quotations[1];
+        var replacement = new QuotationEvaluationSnapshot(quote.QuotationId, quote.Version, quote.SupplierId,
+            quote.SupplierBusinessName, quote.SupplierTaxIdentifier, quote.Currency, quote.DeliveryLeadTimeDays, quote.VerifiedAt,
+            quote.Lines, quote.CapturedAt, quote.SupplierAccountId, restriction == "Suspended" ? "Suspended" : "Enabled",
+            quote.SupplierEligibilityVersion, restriction == "Expired" ? date.AddDays(-1) : quote.ValidUntil);
+        var pin = new DistributedPin(data.Request.Items[0].SourceRequestedItemId, quote.QuotationId);
+        var result = new DistributedSimulationEngine(new()).Preview(scenario, new(data.Request, [data.Quotations[0], replacement]), rate, date, pin);
+        Assert.False(result.CanUseVariant);
+        Assert.Null(result.Variant);
+        Assert.Null(result.DifferencePen);
+        Assert.Contains(result.Issues, i => i.Code == "PIN_INELIGIBLE" && i.RequestedItemId == pin.RequestedItemId);
+    }
+
     [Fact, Trait("Story", "US19"), Trait("Scenario", "E3")]
     public void SensitivityCannotPersistAConclusionWithOnlyOneEligibleOffer()
     {

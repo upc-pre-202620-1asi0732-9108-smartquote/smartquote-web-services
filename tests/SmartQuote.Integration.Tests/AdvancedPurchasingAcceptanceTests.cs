@@ -128,7 +128,7 @@ public sealed class AdvancedPurchasingAcceptanceTests
         var scenario = await StoryFlow.Json(await f.Analyst.PostAsJsonAsync("/api/v1/evaluation-scenarios", new { requestId = f.RequestId.ToString(), criteria }), HttpStatusCode.Created);
         await f.Status("Evaluation"); return await StoryFlow.Json(await f.Analyst.PostAsync($"/api/v1/evaluation-scenarios/{scenario.GetProperty("scenarioId")}/distributed-simulations", null), HttpStatusCode.Created);
     }
-    private static Task<HttpResponseMessage> Award(StoryFlow f, JsonElement run, string key, string destination = "Farm", long? expectedBudgetVersion = null)
+    internal static Task<HttpResponseMessage> Award(StoryFlow f, JsonElement run, string key, string destination = "Farm", long? expectedBudgetVersion = null)
     {
         var message = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/simulations/{run.GetProperty("simulationRunId")}/purchase-awards")
         { Content = JsonContent.Create(new { deliveryConditions = "Morning delivery", deliveryDestination = destination, expectedBudgetVersion }) };

@@ -149,7 +149,7 @@ public sealed class HistoricalSimulationAcceptanceTests
         Assert.Equal(HttpStatusCode.UnprocessableEntity, denied.StatusCode);
     }
 
-    private static async Task<JsonElement> ChangeWeights(StoryFlow flow, JsonElement scenario, decimal price)
+    internal static async Task<JsonElement> ChangeWeights(StoryFlow flow, JsonElement scenario, decimal price)
     {
         var criteria = JsonNode.Parse(JsonSerializer.Serialize(flow.Criteria()))!;
         criteria[1]!["weight"] = price;

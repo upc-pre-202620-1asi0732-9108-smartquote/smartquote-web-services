@@ -74,11 +74,12 @@ public sealed class EvidenceExtractionAgent(string taxIdentifier) : IQuoteExtrac
         if (document.FileName.Contains("multi"))
         {
             var second = document.FileName.Contains("other");
-            var tax = second ? (long.Parse(taxIdentifier) + 1).ToString() : taxIdentifier;
+            var taxOffset = second ? 1 : document.FileName.Contains("third") ? 2 : 0;
+            var tax = (long.Parse(taxIdentifier) + taxOffset).ToString();
             var lines = request.Items.Select((item, i) => new ExtractedLineResult(item.Description,
                 document.FileName.Contains("short") && i == 1 ? item.Quantity / 2 : item.Quantity * 2, item.UnitOfMeasure,
                 usd ? (i == 0 ? 1m : 4m) : second ? (i == 0 ? 5m : 2m) : (i == 0 ? 3m : 10m),
-                item.Requirements.Select(r => new ExtractedSpecificationResult(r.Name, r.ExpectedValue, r.UnitOfMeasure)).ToList())).ToList();
+                item.Requirements.Select(r => new ExtractedSpecificationResult(r.Name, nonCompliant ? "18" : r.ExpectedValue, r.UnitOfMeasure)).ToList())).ToList();
             var evidence = new List<ExtractedFieldResult> { Field("supplier.businessName", supplier), Field("supplier.taxIdentifier", tax),
                 Field("validUntil", validity.ToString("yyyy-MM-dd")), Field("currency", currency), Field("deliveryLeadTimeDays", "3") };
             for (var i = 0; i < lines.Count; i++)
