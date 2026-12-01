@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using SmartQuote.API.Shared.Domain;
 using SmartQuote.API.Shared.Domain.Model.ValueObjects;
@@ -128,10 +128,11 @@ public class PoultryQuote : AggregateRoot<PoultryQuoteId>
             var field = ExtractedField.Create(
                 fieldData.FieldPath,
                 fieldData.Value,
-                requiredPaths.Contains(fieldData.FieldPath),
+                requiredPaths.Contains(fieldData.FieldPath) || fieldData.RequiresReview,
                 new ConfidenceScore(fieldData.Confidence),
                 new SourceReference(fieldData.PageNumber, fieldData.TextReference),
-                fieldData.IsResolved);
+                fieldData.IsResolved,
+                fieldData.Candidates);
 
             _fields.Add(field);
         }
@@ -152,7 +153,7 @@ public class PoultryQuote : AggregateRoot<PoultryQuoteId>
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    public void CorrectField(ExtractedFieldId fieldId, string value, UserId author, string reason)
+    public void CorrectField(ExtractedFieldId fieldId, string value, UserId author, string reason, QuotationEvidence? evidence = null)
     {
         if (Status != QuotationStatus.RequiresVerification)
             throw new DomainException($"Cannot correct fields in quotation status '{Status}'.");
@@ -160,8 +161,28 @@ public class PoultryQuote : AggregateRoot<PoultryQuoteId>
         var field = _fields.FirstOrDefault(f => f.Id == fieldId)
             ?? throw new DomainException($"Extracted field '{fieldId}' was not found in this quotation.");
 
+        if (field.Candidates is { Count: > 1 })
+            throw new DomainException("Fields with conflicting evidence must be handled through conflict resolution.");
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new DomainException("Correction reason is required.");
         ApplyCorrectedValue(field.FieldPath, value);
-        field.Correct(value, author, reason);
+        field.Correct(value, author, reason, evidence);
+        Version++;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    public void ResolveFieldConflict(ExtractedFieldId fieldId, Guid candidateId, UserId author, string reason)
+    {
+        if (Status != QuotationStatus.RequiresVerification)
+            throw new DomainException($"Cannot resolve conflicts in quotation status '{Status}'.");
+        var field = _fields.FirstOrDefault(f => f.Id == fieldId)
+            ?? throw new NotFoundException("Extracted field was not found.");
+        if (!field.HasPendingConflict) throw new ConflictException("This field has no pending conflict.");
+        var candidate = field.Candidates!.SingleOrDefault(c => c.Id == candidateId)
+            ?? throw new NotFoundException("Candidate was not found for this field.");
+        if (string.IsNullOrWhiteSpace(reason)) throw new DomainException("Correction reason is required.");
+        ApplyCorrectedValue(field.FieldPath, candidate.Value);
+        field.Resolve(candidate, author, reason);
         Version++;
         UpdatedAt = DateTimeOffset.UtcNow;
     }
@@ -174,12 +195,10 @@ public class PoultryQuote : AggregateRoot<PoultryQuoteId>
         if (sourcePage <= 0 || string.IsNullOrWhiteSpace(sourceText) || string.IsNullOrWhiteSpace(reason))
             throw new DomainException("Page, document evidence, and correction reason are required.");
 
-        var lineIndex = _lines.FindIndex(line => line.Id == lineId);
-        if (lineIndex < 0)
-            throw new DomainException($"Quotation line '{lineId}' was not found.");
-        var line = _lines[lineIndex];
-        var specificationIndex = line.Specifications.Count;
-        line.AddSpecification(new QuotedSpecification(name, value, unitOfMeasure));
+        var line = _lines.SingleOrDefault(line => line.Id == lineId)
+            ?? throw new DomainException($"Quotation line '{lineId}' was not found.");
+        var lineIndex = line.LineNumber - 1;
+        var specificationIndex = line.AddSpecification(new QuotedSpecification(name, value, unitOfMeasure));
 
         var field = ExtractedField.Create(
             $"lines[{lineIndex}].specifications[{specificationIndex}].value", null, false,
@@ -195,7 +214,7 @@ public class PoultryQuote : AggregateRoot<PoultryQuoteId>
         if (Status != QuotationStatus.RequiresVerification)
             throw new DomainException($"Cannot confirm a quotation in status '{Status}'.");
 
-        if (HasUnresolvedRequiredFields())
+        if (HasUnresolvedRequiredFields() || _fields.Any(field => field.HasPendingConflict))
             throw new DomainException("Cannot confirm a quotation with unresolved required fields.");
 
         if (string.IsNullOrWhiteSpace(Supplier.BusinessName) || string.IsNullOrWhiteSpace(Supplier.TaxIdentifier))
@@ -282,7 +301,7 @@ public class PoultryQuote : AggregateRoot<PoultryQuoteId>
             var specificationIndex = int.Parse(specificationMatch.Groups["spec"].Value, CultureInfo.InvariantCulture);
             if (lineIndex >= _lines.Count)
                 throw new DomainException("Quotation line does not exist.");
-            _lines[lineIndex].CorrectSpecificationValue(specificationIndex, value);
+            _lines.Single(line => line.LineNumber == lineIndex + 1).CorrectSpecificationValue(specificationIndex, value);
             return;
         }
 
@@ -290,7 +309,7 @@ public class PoultryQuote : AggregateRoot<PoultryQuoteId>
         if (index < 0 || index >= _lines.Count)
             throw new DomainException($"Quotation line index '{index}' does not exist.");
 
-        var line = _lines[index];
+        var line = _lines.Single(line => line.LineNumber == index + 1);
         switch (match.Groups["field"].Value)
         {
             case "description":

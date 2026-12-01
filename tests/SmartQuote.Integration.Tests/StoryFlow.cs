@@ -87,7 +87,7 @@ public sealed class EvidenceExtractionAgent(string taxIdentifier) : IQuoteExtrac
                     Field($"lines[{i}].unitOfMeasure", line.UnitOfMeasure!), Field($"lines[{i}].unitPrice", line.UnitPrice!.Value.ToString(CultureInfo.InvariantCulture))]);
                 for (var j = 0; j < line.Specifications.Count; j++) evidence.Add(Field($"lines[{i}].specifications[{j}].value", line.Specifications[j].Value));
             }
-            return Task.FromResult(new ExtractionResult(supplier, tax, validity, currency, 3, lines, evidence));
+            return Task.FromResult(new ExtractionResult(supplier, tax, validity, currency, 3, lines, evidence, SyntheticEvidence: true));
         }
         var fields = new List<ExtractedFieldResult>
         {
@@ -101,7 +101,7 @@ public sealed class EvidenceExtractionAgent(string taxIdentifier) : IQuoteExtrac
         };
         return Task.FromResult(new ExtractionResult(supplier, taxIdentifier, validity, currency, deliveryDays,
             [new ExtractedLineResult("Alimento balanceado", 1000m, "kg", missing ? null : price,
-                [new ExtractedSpecificationResult("Proteína cruda", nonCompliant ? "18" : "21", "%")])], fields));
+                [new ExtractedSpecificationResult("Proteína cruda", nonCompliant ? "18" : "21", "%")])], fields, SyntheticEvidence: true));
     }
     private static ExtractedFieldResult Field(string path, string value) => new(path, value, 1m, 1, "Controlled document evidence: " + value, true);
 }

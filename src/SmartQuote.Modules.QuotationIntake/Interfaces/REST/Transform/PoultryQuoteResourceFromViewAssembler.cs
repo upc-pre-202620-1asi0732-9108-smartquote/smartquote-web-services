@@ -1,4 +1,4 @@
-﻿using SmartQuote.Modules.QuotationIntake.Application.Views;
+using SmartQuote.Modules.QuotationIntake.Application.Views;
 using SmartQuote.Modules.QuotationIntake.Interfaces.REST.Resource;
 
 namespace SmartQuote.Modules.QuotationIntake.Interfaces.REST.Transform;
@@ -53,5 +53,6 @@ public static class PoultryQuoteResourceFromViewAssembler
                 correction.CorrectedValue,
                 correction.CorrectedBy,
                 correction.CorrectedAt,
-                correction.Reason)).ToList());
+                correction.Reason, correction.Evidence)).ToList(),
+            view.HasPendingConflict, view.Candidates, view.SelectedCandidateId);
 }

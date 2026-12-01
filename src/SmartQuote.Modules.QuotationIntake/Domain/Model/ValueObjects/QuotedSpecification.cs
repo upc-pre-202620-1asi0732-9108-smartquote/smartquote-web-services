@@ -1,4 +1,4 @@
-﻿using SmartQuote.API.Shared.Domain;
+using SmartQuote.API.Shared.Domain;
 
 namespace SmartQuote.Modules.QuotationIntake.Domain.Model.ValueObjects;
 
@@ -7,6 +7,9 @@ public record QuotedSpecification
     public string Name { get; }
     public string Value { get; }
     public string UnitOfMeasure { get; }
+    public int? EvidenceIndex { get; private init; }
+
+    internal QuotedSpecification WithEvidenceIndex(int? index) => this with { EvidenceIndex = index };
 
     public QuotedSpecification(string name, string value, string unitOfMeasure)
     {

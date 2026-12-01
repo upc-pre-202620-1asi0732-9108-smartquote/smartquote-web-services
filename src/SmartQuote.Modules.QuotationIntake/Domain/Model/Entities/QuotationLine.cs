@@ -1,4 +1,4 @@
-﻿using SmartQuote.API.Shared.Domain;
+using SmartQuote.API.Shared.Domain;
 using SmartQuote.API.Shared.Domain.Model.ValueObjects;
 using SmartQuote.Modules.QuotationIntake.Domain.Model.ValueObjects;
 
@@ -50,19 +50,25 @@ public class QuotationLine
 
     public Money CalculateSubtotal(string currency) => AsMoney(currency) * (Quantity ?? throw new DomainException("Quotation line quantity is unresolved."));
 
-    public void AddSpecification(QuotedSpecification specification)
+    public int AddSpecification(QuotedSpecification specification)
     {
         if (_specifications.Any(existing => existing.Name.Equals(specification.Name, StringComparison.OrdinalIgnoreCase)))
             throw new DomainException($"Specification '{specification.Name}' already exists on this quotation line.");
-        _specifications.Add(specification);
+        var index = Math.Max(_specifications.Count, _specifications.Select(s => s.EvidenceIndex ?? -1).DefaultIfEmpty(-1).Max() + 1);
+        _specifications.Add(specification.WithEvidenceIndex(index));
+        return index;
     }
 
     public void CorrectSpecificationValue(int index, string value)
     {
         if (index < 0 || index >= _specifications.Count || string.IsNullOrWhiteSpace(value))
             throw new DomainException("A valid quotation specification value is required.");
-        var previous = _specifications[index];
-        _specifications[index] = new QuotedSpecification(previous.Name, value.Trim(), previous.UnitOfMeasure);
+        var storedIndex = _specifications.FindIndex(s => s.EvidenceIndex == index);
+        if (storedIndex < 0 && _specifications[index].EvidenceIndex is null) storedIndex = index;
+        if (storedIndex < 0) throw new DomainException("The quotation specification does not match the extracted field path.");
+        var previous = _specifications[storedIndex];
+        _specifications[storedIndex] = new QuotedSpecification(previous.Name, value.Trim(), previous.UnitOfMeasure)
+            .WithEvidenceIndex(previous.EvidenceIndex);
     }
 
     public void LinkToRequestedItem(string requestedItemId)

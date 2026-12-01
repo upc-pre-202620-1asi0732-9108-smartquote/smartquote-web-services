@@ -1,4 +1,6 @@
-﻿namespace SmartQuote.Modules.QuotationIntake.Interfaces.REST.Resource;
+using SmartQuote.Modules.QuotationIntake.Domain.Model.ValueObjects;
+
+namespace SmartQuote.Modules.QuotationIntake.Interfaces.REST.Resource;
 
 public record PoultryQuoteResource(
     Guid QuotationId,
@@ -43,6 +45,7 @@ public record ExtractedFieldResource(
     int SourcePageNumber,
     string SourceTextReference,
     string Status,
-    IReadOnlyList<FieldCorrectionResource> Corrections);
+    IReadOnlyList<FieldCorrectionResource> Corrections,
+    bool HasPendingConflict, IReadOnlyList<ExtractedFieldCandidate> Candidates, Guid? SelectedCandidateId);
 
-public record FieldCorrectionResource(string PreviousValue, string CorrectedValue, Guid CorrectedBy, DateTimeOffset CorrectedAt, string Reason);
+public record FieldCorrectionResource(string PreviousValue, string CorrectedValue, Guid CorrectedBy, DateTimeOffset CorrectedAt, string Reason, QuotationEvidence? Evidence);

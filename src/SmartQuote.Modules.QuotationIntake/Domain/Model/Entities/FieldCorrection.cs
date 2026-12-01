@@ -1,4 +1,5 @@
-﻿using SmartQuote.API.Shared.Domain.Model.ValueObjects;
+using SmartQuote.API.Shared.Domain.Model.ValueObjects;
+using SmartQuote.Modules.QuotationIntake.Domain.Model.ValueObjects;
 
 namespace SmartQuote.Modules.QuotationIntake.Domain.Model.Entities;
 
@@ -10,17 +11,20 @@ public class FieldCorrection
     public DateTimeOffset CorrectedAt { get; private set; }
     public string Reason { get; private set; } = string.Empty;
 
+    public QuotationEvidence? Evidence { get; private set; }
+
     private FieldCorrection() { }
 
-    private FieldCorrection(string previousValue, string correctedValue, UserId correctedBy, string reason)
+    private FieldCorrection(string previousValue, string correctedValue, UserId correctedBy, string reason, QuotationEvidence? evidence = null)
     {
         PreviousValue = previousValue;
         CorrectedValue = correctedValue;
         CorrectedBy = correctedBy;
         CorrectedAt = DateTimeOffset.UtcNow;
         Reason = reason;
+        Evidence = evidence;
     }
 
-    public static FieldCorrection Create(string previousValue, string correctedValue, UserId correctedBy, string reason) =>
-        new(previousValue, correctedValue, correctedBy, reason);
+    public static FieldCorrection Create(string previousValue, string correctedValue, UserId correctedBy, string reason, QuotationEvidence? evidence = null) =>
+        new(previousValue, correctedValue, correctedBy, reason, evidence);
 }

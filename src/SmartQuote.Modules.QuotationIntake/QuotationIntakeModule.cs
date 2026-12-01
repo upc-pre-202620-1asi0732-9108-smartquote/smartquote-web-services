@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SmartQuote.Modules.QuotationIntake.Application;
@@ -27,6 +27,7 @@ public static class QuotationIntakeModule
         services.AddScoped<IPoultryQuoteRepository, PoultryQuoteRepository>();
         services.AddScoped<IPurchaseRequestReferenceReader, SupplyRequestReferenceAdapter>();
         services.AddScoped<IQuotationDocumentStorage, LocalQuotationDocumentStorage>();
+        services.AddScoped<IQuotationPageReader, PdfQuotationPageReader>();
 
         var provider = configuration["AI:Provider"] ?? "Stub";
         if (provider.Equals("OpenAI", StringComparison.OrdinalIgnoreCase))
