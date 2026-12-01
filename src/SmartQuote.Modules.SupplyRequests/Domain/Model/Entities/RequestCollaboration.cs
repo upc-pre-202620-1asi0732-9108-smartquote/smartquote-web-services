@@ -3,7 +3,7 @@ using SmartQuote.API.SupplyRequests.Domain.Model.ValueObjects;
 namespace SmartQuote.API.SupplyRequests.Domain.Model.Entities;
 
 public sealed record RequestAssignmentEntry(Guid Id, Guid? PreviousAnalystId, Guid AnalystId,
-    Guid AssignedBy, DateTimeOffset AssignedAt, string? Reason);
+    Guid AssignedBy, DateTimeOffset AssignedAt, string? Reason, string? NextStep = null, string? ContextNote = null, long? AppliedAtRequestVersion = null);
 
 public sealed record RequirementDefinition(string Name, string Operator, string ExpectedValue,
     string UnitOfMeasure, bool IsMandatory)

@@ -38,6 +38,7 @@ public static class SupplyRequestsModule
         services.AddScoped<RequestNotificationService>();
         services.AddScoped<ISupplyWorkflowStore, SupplyWorkflowStore>();
         services.AddScoped<RequestCollaborationService>();
+        services.AddScoped<RequirementProposalService>();
         services.AddScoped<RecurringRequestsService>();
         services.AddScoped<IPurchaseRequestDraftStore, PurchaseRequestDraftStore>();
         services.AddScoped<PurchaseRequestDraftService>();

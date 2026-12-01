@@ -14,7 +14,14 @@ public record PurchaseRequestResource(
     IReadOnlyList<RequestAttachmentResource> Attachments,
     Guid? AssignedAnalystId = null,
     Guid? ScheduleOccurrenceId = null,
-    long TechnicalRevision = 0);
+    long TechnicalRevision = 0,
+    RequestHandoffResource? CurrentHandoff = null);
+
+public record RequestHandoffResource(Guid AssignmentId, Guid PreviousAnalystId, Guid AnalystId,
+    Guid AssignedBy, DateTimeOffset AssignedAt, string NextStep, string ContextNote, HandoffRecordLinks RelatedRecords);
+
+public record HandoffRecordLinks(string AssignmentHistory, string RequestHistory, string RequirementRevisions,
+    string Quotations, string Simulations);
 
 public record RequestedItemDetailResource(
     Guid ItemId,

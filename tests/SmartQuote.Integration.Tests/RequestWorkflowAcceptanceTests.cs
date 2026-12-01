@@ -85,13 +85,17 @@ public sealed partial class RequestWorkflowAcceptanceTests
         Assert.Equal(HttpStatusCode.NoContent, read.StatusCode);
     }
 
-    [Fact, Trait("Story", "US15"), Trait("Scenario", "E3")]
+    [Fact, Trait("Story", "US15"), Trait("Story", "US-TB01"), Trait("Scenario", "E2")]
     public async Task RevisionRejectsOldDecisionAndRequiresCurrentMandatoryCriteria()
     {
         using var f = new StoryFlow(); await Seed(f); var (scenario, run) = await f.Ready();
-        var answered = await Answer(f, await Ask(f)); var r = await Current(f);
-        var revision = await StoryFlow.Json(await f.Production.PostAsJsonAsync($"/api/v1/technical-clarifications/{answered.GetProperty("id")}/requirement-revisions",
-            new { specification = RevisedSpecification(), reason = "Confirmación del especialista", expectedClarificationVersion = answered.GetProperty("version"), expectedRequestVersion = r.GetProperty("version") }), HttpStatusCode.Created);
+        var answered = await Answer(f, await Ask(f));
+        var proposal = await Propose(f, answered);
+        var decided = await StoryFlow.Json(await Decide(f.Manager, answered, proposal));
+        Assert.Equal("Accepted", decided.GetProperty("status").GetString());
+        Assert.Equal(f.ManagerId, decided.GetProperty("decidedBy").GetGuid());
+        Assert.Equal(1, decided.GetProperty("appliedTechnicalRevision").GetInt64());
+        var revision = (await StoryFlow.Json(await f.Production.GetAsync($"/api/v1/purchase-requests/{f.RequestId}/requirement-revisions")))[0];
         Assert.Equal("20", revision.GetProperty("previous").GetProperty("expectedValue").GetString());
         Assert.Equal("21", revision.GetProperty("current").GetProperty("expectedValue").GetString());
         var old = await StoryFlow.Json(await f.Analyst.GetAsync($"/api/v1/simulations/{run.GetProperty("simulationRunId")}"));
@@ -194,7 +198,7 @@ public sealed partial class RequestWorkflowAcceptanceTests
     {
         using var f = new StoryFlow(); var b = Guid.NewGuid(); await Seed(f, b); await f.Create();
         var first = await StoryFlow.Json(await f.Manager.PutAsJsonAsync($"/api/v1/purchase-requests/{f.RequestId}/assignment", new { analystId = f.AnalystId, expectedVersion = 1 }));
-        var body = new { analystId = b, reason = "Balance de carga", expectedVersion = first.GetProperty("version") };
+        var body = new { analystId = b, reason = "Balance de carga", nextStep = "Revisar cotizaciones", contextNote = "Solicitud en revisión", expectedVersion = first.GetProperty("version") };
         var responses = await Task.WhenAll(f.Manager.PutAsJsonAsync($"/api/v1/purchase-requests/{f.RequestId}/assignment", body), f.Manager.PutAsJsonAsync($"/api/v1/purchase-requests/{f.RequestId}/assignment", body));
         Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
         Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict); foreach (var response in responses) response.Dispose();
@@ -223,7 +227,7 @@ public sealed partial class RequestWorkflowAcceptanceTests
         var first = await StoryFlow.Json(await f.Manager.PutAsJsonAsync($"/api/v1/purchase-requests/{f.RequestId}/assignment", new { analystId = f.AnalystId, expectedVersion = 1 }));
         var mine = await StoryFlow.Json(await f.Analyst.GetAsync("/api/v1/purchase-requests?assignedToMe=true")); Assert.Equal(1, mine.GetProperty("totalItems").GetInt32());
         Assert.True(mine.GetProperty("items")[0].TryGetProperty("requiredDate", out _)); Assert.True(mine.GetProperty("items")[0].TryGetProperty("priority", out _));
-        await StoryFlow.Json(await f.Manager.PutAsJsonAsync($"/api/v1/purchase-requests/{f.RequestId}/assignment", new { analystId = b, reason = "Reasignación", expectedVersion = first.GetProperty("version") }));
+        await StoryFlow.Json(await f.Manager.PutAsJsonAsync($"/api/v1/purchase-requests/{f.RequestId}/assignment", new { analystId = b, reason = "Reasignación", nextStep = "Revisar solicitud", contextNote = "Verificar datos de origen", expectedVersion = first.GetProperty("version") }));
         mine = await StoryFlow.Json(await f.Analyst.GetAsync("/api/v1/purchase-requests?assignedToMe=true")); Assert.Equal(0, mine.GetProperty("totalItems").GetInt32());
         using var other = f.Client("PurchaseAnalyst", b); var theirs = await StoryFlow.Json(await other.GetAsync("/api/v1/purchase-requests?assignedToMe=true")); Assert.Equal(1, theirs.GetProperty("totalItems").GetInt32());
         using var denied = await f.Analyst.PutAsJsonAsync($"/api/v1/purchase-requests/{f.RequestId}/assignment", new { analystId = f.AnalystId, expectedVersion = 3 }); Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);

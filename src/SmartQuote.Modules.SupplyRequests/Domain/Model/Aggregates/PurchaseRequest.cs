@@ -47,7 +47,8 @@ public class PurchaseRequest : AggregateRoot<PurchaseRequestId>
 
     private PurchaseRequest() { }
 
-    public void AssignAnalyst(Guid analystId, Guid actorId, string? reason, DateTimeOffset now)
+    public void AssignAnalyst(Guid analystId, Guid actorId, string? reason, DateTimeOffset now,
+        string? nextStep = null, string? contextNote = null)
     {
         if (!IsActive) throw new DomainException("Only active submitted requests can be assigned.");
         if (analystId == Guid.Empty) throw new DomainException("An analyst is required.");
@@ -55,7 +56,14 @@ public class PurchaseRequest : AggregateRoot<PurchaseRequestId>
         if (AssignedAnalystId.HasValue && string.IsNullOrWhiteSpace(reason))
             throw new DomainException("Reassignment requires a reason.");
         if (reason?.Length > 2000) throw new DomainException("Assignment reason cannot exceed 2000 characters.");
-        _assignmentHistory.Add(new(Guid.NewGuid(), AssignedAnalystId, analystId, actorId, now, reason?.Trim()));
+        nextStep = nextStep?.Trim();
+        contextNote = contextNote?.Trim();
+        if (AssignedAnalystId.HasValue && (string.IsNullOrWhiteSpace(nextStep) || string.IsNullOrWhiteSpace(contextNote)))
+            throw new DomainException("Reassignment requires a next step and a context note.");
+        if (nextStep?.Length > 500 || contextNote?.Length > 2000)
+            throw new DomainException("Next step and context note cannot exceed 500 and 2000 characters respectively.");
+        _assignmentHistory.Add(new(Guid.NewGuid(), AssignedAnalystId, analystId, actorId, now, reason?.Trim(),
+            string.IsNullOrEmpty(nextStep) ? null : nextStep, string.IsNullOrEmpty(contextNote) ? null : contextNote, Version + 1));
         AssignedAnalystId = analystId;
         Touch(now);
     }

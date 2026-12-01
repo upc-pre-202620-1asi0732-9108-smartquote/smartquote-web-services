@@ -4,18 +4,15 @@ using SmartQuote.API.Shared.Application.Security;
 using SmartQuote.API.SupplyRequests.Application;
 using SmartQuote.API.SupplyRequests.Domain.Model.Aggregates;
 using SmartQuote.API.SupplyRequests.Domain.Model.Entities;
-using SmartQuote.API.SupplyRequests.Domain.Model.Enums;
-using SmartQuote.API.SupplyRequests.Domain.Model.ValueObjects;
 using SmartQuote.API.SupplyRequests.Interfaces.REST.Resources;
 using SmartQuote.API.SupplyRequests.Interfaces.REST.Transform;
 
 namespace SmartQuote.API.SupplyRequests.Interfaces.REST;
 
-public record AssignAnalystResource(Guid AnalystId, string? Reason, long ExpectedVersion);
+public record AssignAnalystResource(Guid AnalystId, string? Reason, long ExpectedVersion,
+    string? NextStep = null, string? ContextNote = null);
 public record CreateClarificationResource(Guid ItemId, Guid RequirementId, Guid SpecialistId, string Question, long ExpectedVersion);
 public record ClarificationResponseResource(string Answer, long ExpectedVersion);
-public record RequirementRevisionResource(TechnicalRequirementInputResource Specification, string Reason,
-    long ExpectedClarificationVersion, long ExpectedRequestVersion);
 public record ClarificationResource(Guid Id, Guid RequestId, Guid ItemId, Guid RequirementId, Guid AuthorId,
     Guid SpecialistId, string Question, string Status, DateTimeOffset CreatedAt, DateTimeOffset? NoticeReadAt,
     string? Answer, Guid? AnsweredBy, DateTimeOffset? AnsweredAt, long SourceTechnicalRevision, long Version)
@@ -38,7 +35,7 @@ public sealed class RequestCollaborationController(RequestCollaborationService s
     [ProducesResponseType<PurchaseRequestResource>(200)]
     public async Task<ActionResult<PurchaseRequestResource>> Assign(Guid requestId, AssignAnalystResource resource, CancellationToken ct)
     {
-        await service.AssignAsync(requestId, resource.AnalystId, resource.Reason, resource.ExpectedVersion, ct);
+        await service.AssignAsync(requestId, resource.AnalystId, resource.Reason, resource.ExpectedVersion, resource.NextStep, resource.ContextNote, ct);
         return Ok(PurchaseRequestResourceFromViewAssembler.ToResource(await queries.GetByIdAsync(requestId, ct)));
     }
     [HttpGet("api/v1/purchase-requests/{requestId:guid}/assignment-history"), Authorize(Roles = SmartQuoteRoles.PurchasingStaff)]
@@ -77,14 +74,12 @@ public sealed class RequestCollaborationController(RequestCollaborationService s
         Ok(ClarificationResource.From(await service.RespondAsync(id, resource.Answer, resource.ExpectedVersion, ct)));
 
     [HttpPost("api/v1/technical-clarifications/{id:guid}/requirement-revisions"), Authorize(Roles = SmartQuoteRoles.ProductionSpecialist)]
-    [ProducesResponseType<RequirementRevision>(201)]
-    public async Task<ActionResult<RequirementRevision>> Revise(Guid id, RequirementRevisionResource resource, CancellationToken ct)
-    {
-        var r = resource.Specification;
-        var replacement = TechnicalRequirement.Create(r.Name, EnumResourceParser.Parse<ComparisonOperator>(r.Operator, "operator"), r.ExpectedValue, r.UnitOfMeasure, r.IsMandatory);
-        var result = await service.ReviseAsync(id, replacement, resource.Reason, resource.ExpectedClarificationVersion, resource.ExpectedRequestVersion, ct);
-        return StatusCode(201, result);
-    }
+    [Obsolete("Use requirement-proposals and record a manager decision.")]
+    [ProducesResponseType(typeof(ProblemDetails), 410)]
+    public IActionResult Revise(Guid id) => Problem(
+        statusCode: 410, title: "Direct requirement revision has been retired.",
+        detail: $"Create a proposal at /api/v1/technical-clarifications/{id}/requirement-proposals and obtain a manager decision.",
+        type: "https://smartquote.app/problems/direct_requirement_revision_retired");
     [HttpGet("api/v1/purchase-requests/{requestId:guid}/requirement-revisions")]
     [ProducesResponseType(typeof(IReadOnlyList<RequirementRevision>), 200)]
     public async Task<ActionResult<IReadOnlyList<RequirementRevision>>> Revisions(Guid requestId, CancellationToken ct) => Ok(await service.RevisionsAsync(requestId, ct));

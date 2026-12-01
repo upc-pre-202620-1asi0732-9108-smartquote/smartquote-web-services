@@ -18,7 +18,16 @@ public static class PurchaseRequestResourceFromViewAssembler
             view.UpdatedAt,
             view.Items.Select(ToItemResource).ToList(),
             view.Attachments.Select(ToAttachmentResource).ToList(),
-            view.AssignedAnalystId, view.ScheduleOccurrenceId, view.TechnicalRevision);
+            view.AssignedAnalystId, view.ScheduleOccurrenceId, view.TechnicalRevision, ToHandoffResource(view));
+
+    private static RequestHandoffResource? ToHandoffResource(PurchaseRequestView view)
+    {
+        if (view.CurrentHandoff is not { } handoff) return null;
+        var path = $"/api/v1/purchase-requests/{view.RequestId}";
+        return new(handoff.AssignmentId, handoff.PreviousAnalystId, handoff.AnalystId, handoff.AssignedBy,
+            handoff.AssignedAt, handoff.NextStep, handoff.ContextNote,
+            new(path + "/assignment-history", path + "/history", path + "/requirement-revisions", path + "/quotations", path + "/simulations"));
+    }
 
     private static RequestedItemDetailResource ToItemResource(RequestedItemView view) =>
         new(

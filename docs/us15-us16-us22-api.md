@@ -28,7 +28,7 @@ No se necesitan nuevas claves de OpenAI ni de SUNAT. La implementación se verif
 }
 ```
 
-3. Para reasignar se utiliza la misma ruta, otro analista, un motivo obligatorio y la versión actual. La respuesta devuelve la solicitud con `assignedAnalystId` y su nueva `version`.
+3. Para reasignar se utiliza la misma ruta, otro analista, un motivo, la versión actual, un siguiente paso y una nota de contexto. La respuesta devuelve la solicitud con `assignedAnalystId`, su nueva `version` y `currentHandoff`. Ver [contrato To-Be](us-tb01-us-tb05-api.md).
 4. Historial: `GET /api/v1/purchase-requests/{requestId}/assignment-history`.
 5. Cola propia del analista: `GET /api/v1/purchase-requests?assignedToMe=true&page=1&pageSize=20`; admite el filtro `status` existente.
 
@@ -60,25 +60,7 @@ La asignación no cambia solicitante, estado ni revisión técnica, y no invalid
 ```
 
 5. Compras consulta las respuestas en `GET /api/v1/purchase-requests/{requestId}/clarifications`. Responder no modifica un requisito ni permite incumplirlo.
-6. Si corresponde cambiar la especificación, el destinatario confirma `POST /api/v1/technical-clarifications/{id}/requirement-revisions`:
-
-```json
-{
-  "specification": {
-    "name": "Proteína mínima",
-    "operator": "GreaterThanOrEqual",
-    "expectedValue": "21",
-    "unitOfMeasure": "%",
-    "isMandatory": true
-  },
-  "reason": "Especificación confirmada por el especialista.",
-  "expectedClarificationVersion": 2,
-  "expectedRequestVersion": 1
-}
-```
-
-Los números de versión son ejemplos: utilizar siempre los devueltos por la consulta actual. Si otra revisión técnica cambió la interpretación de origen, registrar una nueva aclaración en lugar de aplicar una respuesta obsoleta.
-
+6. Si corresponde cambiar la especificación, el especialista presenta una propuesta y un jefe de adquisiciones acepta o rechaza el cambio. Las rutas y cuerpos se describen en el [contrato To-Be de propuestas técnicas](us-tb01-us-tb05-api.md).
 7. Historial: `GET /api/v1/purchase-requests/{requestId}/requirement-revisions`. Conserva especificación anterior/nueva, autor, fecha y motivo. La solicitud publica `technicalRevision`.
 8. Una simulación antigua queda `isCurrent=false` y no autoriza órdenes. Se debe crear una versión de criterios con los requisitos obligatorios actualizados mediante la ruta existente `/api/v1/evaluation-scenarios/{scenarioId}/versions` y ejecutar una nueva simulación. No basta con volver a ejecutar el escenario técnico anterior.
 

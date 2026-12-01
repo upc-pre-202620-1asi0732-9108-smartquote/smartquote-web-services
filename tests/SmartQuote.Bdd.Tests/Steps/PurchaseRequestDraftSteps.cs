@@ -17,29 +17,7 @@ public sealed partial class PurchaseFlowSteps
     private Guid _submittedDraftRequest;
 
     [Given("an active specialist for the draft scenarios")]
-    public async Task GivenAnActiveSpecialistForDrafts()
-    {
-        const string password = "TestOnly!Drafts$2026Strong";
-        var setup = await SendAsync(HttpMethod.Get, "/api/v1/iam/auth/registration-status", "PurchaseManager");
-        if (setup.Body.GetProperty("initialSetupRequired").GetBoolean())
-        {
-            var bootstrap = await SendJsonAsync(HttpMethod.Post, "/api/v1/iam/auth/register",
-                new { email = $"bootstrap-{Guid.NewGuid():N}@example.test", displayName = "Draft manager", password, role = "PurchaseManager" },
-                "PurchaseManager");
-            Assert.Contains(bootstrap.Status, new[] { HttpStatusCode.Created, HttpStatusCode.Conflict });
-        }
-        var email = $"draft-{Guid.NewGuid():N}@example.test";
-        var registered = await SendJsonAsync(HttpMethod.Post, "/api/v1/iam/auth/register",
-            new { email, displayName = "Draft specialist", password, role = "ProductionSpecialist" }, "ProductionSpecialist");
-        Assert.Equal(HttpStatusCode.Created, registered.Status);
-        var user = registered.Body.GetProperty("userId").GetGuid();
-        var approved = await SendJsonAsync(HttpMethod.Post, $"/api/v1/iam/registration-requests/{user}/approve",
-            new { role = "ProductionSpecialist" }, "PurchaseManager");
-        Assert.Equal(HttpStatusCode.OK, approved.Status);
-        var login = await SendJsonAsync(HttpMethod.Post, "/api/v1/iam/auth/login", new { email, password }, "ProductionSpecialist");
-        Assert.Equal(HttpStatusCode.OK, login.Status);
-        _draftToken = login.Body.GetProperty("accessToken").GetString()!;
-    }
+    public async Task GivenAnActiveSpecialistForDrafts() => _draftToken = (await DraftSpecialistAsync()).Token;
 
     [When("the specialist saves a manual draft without the protein value")]
     public async Task WhenTheSpecialistSavesAnIncompleteManualDraft()
@@ -139,10 +117,10 @@ public sealed partial class PurchaseFlowSteps
                 unitOfMeasure = "%", isMandatory = true } } } }
     });
 
-    private async Task<(HttpStatusCode Status, JsonElement Body)> DraftSendAsync(HttpMethod method, string path, object? body = null)
+    private async Task<(HttpStatusCode Status, JsonElement Body)> DraftSendAsync(HttpMethod method, string path, object? body = null, string? token = null)
     {
         using var request = new HttpRequestMessage(method, path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _draftToken);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token ?? _draftToken);
         if (body is not null) request.Content = JsonContent.Create(body);
         using var response = await _http.SendAsync(request);
         return (response.StatusCode, await ReadJsonAsync(response));

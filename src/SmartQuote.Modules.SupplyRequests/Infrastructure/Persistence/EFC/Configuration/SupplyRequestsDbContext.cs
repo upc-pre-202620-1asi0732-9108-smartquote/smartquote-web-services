@@ -10,6 +10,7 @@ public sealed class SupplyRequestsDbContext(DbContextOptions<SupplyRequestsDbCon
     public DbSet<PurchaseRequestDraft> PurchaseRequestDrafts => Set<PurchaseRequestDraft>();
     public DbSet<PurchaseRequest> PurchaseRequests => Set<PurchaseRequest>();
     public DbSet<RequestNotificationRecord> RequestNotifications => Set<RequestNotificationRecord>();
+    public DbSet<RequirementProposal> RequirementProposals => Set<RequirementProposal>();
     public DbSet<TechnicalClarification> TechnicalClarifications => Set<TechnicalClarification>();
     public DbSet<RecurringRequestSchedule> RecurringRequestSchedules => Set<RecurringRequestSchedule>();
 

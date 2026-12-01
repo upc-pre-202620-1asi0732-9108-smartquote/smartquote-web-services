@@ -88,16 +88,18 @@ public sealed class RequestWorkflowTests
         Assert.Throws<DomainException>(() => s.RecordOccurrence(Guid.NewGuid(), Guid.NewGuid(), Now.AddDays(7)));
     }
 
-    [Fact, Trait("Story", "US22"), Trait("Scenario", "E2")]
+    [Fact, Trait("Story", "US22"), Trait("Story", "US-TB05"), Trait("Scenario", "E2")]
     public void ReassignmentPreservesAuthorRequesterAndRequiresReason()
     {
         var requester = new UserId(Guid.NewGuid()); var manager = Guid.NewGuid(); var a = Guid.NewGuid(); var b = Guid.NewGuid();
         var request = PurchaseRequest.Create(requester, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1)), RequestPriority.Normal, [Item()]);
         request.AssignAnalyst(a, manager, null, Now);
         Assert.Throws<DomainException>(() => request.AssignAnalyst(b, manager, null, Now));
-        request.AssignAnalyst(b, manager, "Redistribución", Now.AddMinutes(1));
+        Assert.Throws<DomainException>(() => request.AssignAnalyst(b, manager, "Redistribución", Now.AddMinutes(1)));
+        request.AssignAnalyst(b, manager, "Redistribución", Now.AddMinutes(1), "Revisar cotización", "Verificación pendiente");
         Assert.Equal(b, request.AssignedAnalystId); Assert.Equal(requester, request.RequesterId);
         Assert.Equal(RequestStatus.Submitted, request.Status); Assert.Equal(a, request.AssignmentHistory[1].PreviousAnalystId);
         Assert.Equal(manager, request.AssignmentHistory[1].AssignedBy);
+        Assert.Equal(request.Version, request.AssignmentHistory[1].AppliedAtRequestVersion);
     }
 }

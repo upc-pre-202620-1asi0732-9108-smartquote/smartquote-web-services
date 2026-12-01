@@ -23,6 +23,16 @@ public sealed class SupplyWorkflowStore(SupplyRequestsDbContext db) : ISupplyWor
         return await query.OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
     }
     public void AddClarification(TechnicalClarification clarification) => db.TechnicalClarifications.Add(clarification);
+    public Task<RequirementProposal?> GetProposalAsync(Guid clarificationId, Guid id, CancellationToken ct) =>
+        db.RequirementProposals.SingleOrDefaultAsync(x => x.Id == id && x.ClarificationId == clarificationId, ct);
+    public async Task<IReadOnlyList<RequirementProposal>> ListProposalsAsync(Guid clarificationId, int skip, int take, CancellationToken ct) =>
+        await db.RequirementProposals.AsNoTracking().Where(x => x.ClarificationId == clarificationId)
+            .OrderByDescending(x => x.ProposedAt).ThenBy(x => x.Id).Skip(skip).Take(take).ToListAsync(ct);
+    public Task<bool> HasPendingProposalAsync(SmartQuote.API.SupplyRequests.Domain.Model.ValueObjects.PurchaseRequestId requestId,
+        Guid itemId, Guid requirementId, CancellationToken ct) => db.RequirementProposals.AnyAsync(
+        x => x.RequestId == requestId && x.ItemId == itemId && x.RequirementId == requirementId &&
+            x.Status == RequirementProposalStatus.Pending, ct);
+    public void AddProposal(RequirementProposal proposal) => db.RequirementProposals.Add(proposal);
     public void AddSchedule(RecurringRequestSchedule schedule) => db.RecurringRequestSchedules.Add(schedule);
     public async Task<IReadOnlyList<RecurringRequestSchedule>> ListSchedulesAsync(Guid owner, int page, int pageSize, CancellationToken ct) =>
         await db.RecurringRequestSchedules.AsNoTracking().Where(s => s.OwnerId == owner).OrderByDescending(s => s.CreatedAt).ThenBy(s => s.Id)
