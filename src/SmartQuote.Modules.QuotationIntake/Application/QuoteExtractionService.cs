@@ -195,8 +195,9 @@ public class QuoteExtractionService(
     {
         var quote = await FindOrThrowAsync(quotationId, ct);
         var content = await ReadStoredDocumentAsync(quote, ct);
-        var review = new QuotationEvidenceReview(quote.SourceDocument.Sha256Hash, pageReader.ReadPages(content, ct));
-        return new(quote.SourceDocument.Sha256Hash, pageNumber, review.ReadPage(pageNumber));
+        var pages = pageReader.ReadPages(content, ct);
+        var review = new QuotationEvidenceReview(quote.SourceDocument.Sha256Hash, pages);
+        return new(quote.SourceDocument.Sha256Hash, pageNumber, review.ReadPage(pageNumber), pages.Count);
     }
 
     private async Task<QuotationEvidence> VerifyEvidenceAsync(PoultryQuote quote, QuotationEvidenceSelection selection, CancellationToken ct)

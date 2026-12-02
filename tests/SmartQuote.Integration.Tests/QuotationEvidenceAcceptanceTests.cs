@@ -85,6 +85,8 @@ public sealed class QuotationEvidenceAcceptanceTests
         var id = quote.GetProperty("quotationId");
         const string fragment = "Unit price PEN 4.25";
         var page = await StoryFlow.Json(await f.Analyst.GetAsync($"/api/v1/quotations/{id}/document/pages/2"));
+        Assert.Equal(2, page.GetProperty("pageNumber").GetInt32());
+        Assert.Equal(2, page.GetProperty("pageCount").GetInt32());
         var hash = page.GetProperty("documentSha256").GetString();
         var text = page.GetProperty("text").GetString()!;
         var offset = text.IndexOf(fragment, StringComparison.Ordinal);

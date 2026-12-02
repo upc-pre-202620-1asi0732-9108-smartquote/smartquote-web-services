@@ -135,7 +135,8 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get
 builder.Services.AddCors(options => options.AddPolicy("SmartQuoteClients", policy =>
 {
     if (allowedOrigins.Length > 0)
-        policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
+        policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()
+            .WithExposedHeaders(Microsoft.Net.Http.Headers.HeaderNames.ContentDisposition);
 }));
 
 builder.Services.AddControllers();
