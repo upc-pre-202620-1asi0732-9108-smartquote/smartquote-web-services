@@ -2,6 +2,7 @@
 
 using Microsoft.EntityFrameworkCore;
 using SmartQuote.API.Shared.Infrastructure.Persistence;
+using SmartQuote.Modules.EvaluationSimulation.Application.OutboundServices;
 using SmartQuote.Modules.EvaluationSimulation.Application.Ports;
 using SmartQuote.Modules.EvaluationSimulation.Domain.Model.Aggregates;
 using SmartQuote.Modules.EvaluationSimulation.Domain.Model.ValueObjects;
@@ -10,8 +11,16 @@ using SmartQuote.Modules.EvaluationSimulation.Infrastructure.Persistence.EFC.Con
 namespace SmartQuote.Modules.EvaluationSimulation.Infrastructure.Persistence.EFC.Repositories;
 
 public class SimulationRunRepository(EvaluationSimulationDbContext context)
-    : BaseRepository<SimulationRun, EvaluationSimulationDbContext>(context), ISimulationRunRepository
+    : BaseRepository<SimulationRun, EvaluationSimulationDbContext>(context), ISimulationRunRepository, ISavedSimulationReferenceReader
 {
+    public Task<SavedSimulationReference?> FindAsync(Guid runId, CancellationToken ct)
+    {
+        var id = new SimulationRunId(runId);
+        return Context.SimulationRuns.AsNoTracking().Where(run => run.Id == id)
+            .Select(run => new SavedSimulationReference(run.RequestSnapshot.RequestId, run.Mode))
+            .SingleOrDefaultAsync(ct);
+    }
+
     public async Task<SimulationRun?> GetByIdAsync(SimulationRunId runId, CancellationToken cancellationToken = default) =>
         await Context.SimulationRuns
             .AsSplitQuery()

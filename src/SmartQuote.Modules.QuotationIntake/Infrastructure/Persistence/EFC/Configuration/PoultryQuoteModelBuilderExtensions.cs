@@ -1,4 +1,6 @@
-﻿using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using SmartQuote.API.Shared.Domain.Model.ValueObjects;
 using SmartQuote.Modules.QuotationIntake.Domain.Model.Aggregates;
 using SmartQuote.Modules.QuotationIntake.Domain.Model.ValueObjects;
@@ -7,6 +9,11 @@ namespace SmartQuote.Modules.QuotationIntake.Infrastructure.Persistence.EFC.Conf
 
 public static class PoultryQuoteModelBuilderExtensions
 {
+    private static string WriteCandidates(IReadOnlyList<ExtractedFieldCandidate> values) => JsonSerializer.Serialize(values);
+    private static IReadOnlyList<ExtractedFieldCandidate> ReadCandidates(string json) => JsonSerializer.Deserialize<ExtractedFieldCandidate[]>(json)!;
+    private static string WriteEvidence(QuotationEvidence value) => JsonSerializer.Serialize(value);
+    private static QuotationEvidence ReadEvidence(string json) => JsonSerializer.Deserialize<QuotationEvidence>(json)!;
+
     private const string Schema = "quotation_intake";
 
     public static void ApplyQuotationIntakeConfiguration(this ModelBuilder builder)
@@ -97,6 +104,7 @@ public static class PoultryQuoteModelBuilderExtensions
                     specificationsBuilder.Property(spec => spec.Name).IsRequired().HasMaxLength(150);
                     specificationsBuilder.Property(spec => spec.Value).IsRequired().HasMaxLength(250);
                     specificationsBuilder.Property(spec => spec.UnitOfMeasure).HasMaxLength(30);
+                    specificationsBuilder.Property(spec => spec.EvidenceIndex);
                 });
 
                 linesBuilder.Navigation(line => line.Specifications).UsePropertyAccessMode(PropertyAccessMode.Field);
@@ -116,6 +124,13 @@ public static class PoultryQuoteModelBuilderExtensions
                 fieldsBuilder.Property(field => field.OriginalValue).HasColumnName("original_value");
                 fieldsBuilder.Property(field => field.CurrentValue).HasColumnName("current_value");
                 fieldsBuilder.Property(field => field.IsRequired).HasColumnName("is_required").IsRequired();
+                fieldsBuilder.Ignore(field => field.HasPendingConflict);
+                fieldsBuilder.Property(field => field.Candidates).HasColumnType("jsonb")
+                    .HasConversion(value => WriteCandidates(value!), json => ReadCandidates(json))
+                    .Metadata.SetValueComparer(new ValueComparer<IReadOnlyList<ExtractedFieldCandidate>?>(
+                        (a, b) => a == b || (a != null && b != null && a.SequenceEqual(b)),
+                        value => value == null ? 0 : value.Aggregate(0, (hash, item) => HashCode.Combine(hash, item)),
+                        value => value == null ? null : value.ToArray()));
 
                 fieldsBuilder.OwnsOne(field => field.Confidence, confidence =>
                 {
@@ -154,6 +169,8 @@ public static class PoultryQuoteModelBuilderExtensions
 
                     correctionsBuilder.Property(c => c.CorrectedAt).HasColumnName("corrected_at").IsRequired();
                     correctionsBuilder.Property(c => c.Reason).HasColumnName("reason").IsRequired();
+                    correctionsBuilder.Property(c => c.Evidence).HasColumnType("jsonb")
+                        .HasConversion(value => WriteEvidence(value!), json => ReadEvidence(json));
                 });
 
                 fieldsBuilder.Navigation(field => field.Corrections).UsePropertyAccessMode(PropertyAccessMode.Field);

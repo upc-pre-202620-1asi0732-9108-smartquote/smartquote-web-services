@@ -14,7 +14,11 @@ public record PurchaseRequestView(
     IReadOnlyList<RequestAttachmentView> Attachments,
     Guid? AssignedAnalystId = null,
     Guid? ScheduleOccurrenceId = null,
-    long TechnicalRevision = 0);
+    long TechnicalRevision = 0,
+    RequestHandoffView? CurrentHandoff = null);
+
+public record RequestHandoffView(Guid AssignmentId, Guid PreviousAnalystId, Guid AnalystId,
+    Guid AssignedBy, DateTimeOffset AssignedAt, string NextStep, string ContextNote);
 
 public record RequestedItemView(
     Guid ItemId,

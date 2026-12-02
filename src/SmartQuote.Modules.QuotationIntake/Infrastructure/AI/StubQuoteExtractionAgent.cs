@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using SmartQuote.Modules.QuotationIntake.Application.AgentContracts;
 using SmartQuote.Modules.QuotationIntake.Application.Ports;
 
@@ -40,6 +40,6 @@ public sealed class StubQuoteExtractionAgent : IQuoteExtractionAgent
                 new ExtractedFieldResult("lines[0].quantity", "1", 1m, 1, source, true),
                 new ExtractedFieldResult("lines[0].unitOfMeasure", "unit", 1m, 1, source, true),
                 new ExtractedFieldResult("lines[0].unitPrice", "100", 1m, 1, source, true)
-            ]));
+            ], SyntheticEvidence: true));
     }
 }

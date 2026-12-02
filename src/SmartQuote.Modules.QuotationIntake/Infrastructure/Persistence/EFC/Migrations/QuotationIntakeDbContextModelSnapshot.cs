@@ -230,6 +230,10 @@ namespace SmartQuote.Modules.QuotationIntake.Infrastructure.Persistence.EFC.Migr
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
 
+                            b1.Property<string>("Candidates")
+                                .HasColumnType("jsonb")
+                                .HasColumnName("candidates");
+
                             b1.Property<string>("CurrentValue")
                                 .HasColumnType("text")
                                 .HasColumnName("current_value");
@@ -247,6 +251,10 @@ namespace SmartQuote.Modules.QuotationIntake.Infrastructure.Persistence.EFC.Migr
                             b1.Property<string>("OriginalValue")
                                 .HasColumnType("text")
                                 .HasColumnName("original_value");
+
+                            b1.Property<Guid?>("SelectedCandidateId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("selected_candidate_id");
 
                             b1.Property<string>("Status")
                                 .IsRequired()
@@ -334,6 +342,10 @@ namespace SmartQuote.Modules.QuotationIntake.Infrastructure.Persistence.EFC.Migr
                                         .IsRequired()
                                         .HasColumnType("text")
                                         .HasColumnName("corrected_value");
+
+                                    b2.Property<string>("Evidence")
+                                        .HasColumnType("jsonb")
+                                        .HasColumnName("evidence");
 
                                     b2.Property<string>("PreviousValue")
                                         .IsRequired()
@@ -425,6 +437,10 @@ namespace SmartQuote.Modules.QuotationIntake.Infrastructure.Persistence.EFC.Migr
                                         .ValueGeneratedOnAdd()
                                         .HasColumnType("uuid")
                                         .HasColumnName("id");
+
+                                    b2.Property<int?>("EvidenceIndex")
+                                        .HasColumnType("integer")
+                                        .HasColumnName("evidence_index");
 
                                     b2.Property<string>("Name")
                                         .IsRequired()

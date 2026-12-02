@@ -1,4 +1,4 @@
-﻿namespace SmartQuote.Modules.QuotationIntake.Application.AgentContracts;
+namespace SmartQuote.Modules.QuotationIntake.Application.AgentContracts;
 
 public record ExtractionResult(
     string? Supplier,
@@ -7,7 +7,8 @@ public record ExtractionResult(
     string? Currency,
     int? DeliveryLeadTimeDays,
     IReadOnlyList<ExtractedLineResult> Lines,
-    IReadOnlyList<ExtractedFieldResult> Fields);
+    IReadOnlyList<ExtractedFieldResult> Fields,
+    bool SyntheticEvidence = false);
 
 public record ExtractedLineResult(
     string? Description,
@@ -24,4 +25,7 @@ public record ExtractedFieldResult(
     decimal Confidence,
     int PageNumber,
     string TextReference,
-    bool IsResolved);
+    bool IsResolved,
+    IReadOnlyList<ExtractedCandidateResult>? Candidates = null);
+
+public record ExtractedCandidateResult(string? Value, int PageNumber, string TextReference);

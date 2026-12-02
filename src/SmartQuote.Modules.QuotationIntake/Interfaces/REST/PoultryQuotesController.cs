@@ -1,9 +1,10 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using SmartQuote.API.Shared.Application.Security;
 using SmartQuote.API.Shared.Domain;
 using SmartQuote.Modules.QuotationIntake.Application;
+using SmartQuote.Modules.QuotationIntake.Application.Views;
 using SmartQuote.Modules.QuotationIntake.Domain.Model.Commands;
 using SmartQuote.Modules.QuotationIntake.Interfaces.REST.Resource;
 using SmartQuote.Modules.QuotationIntake.Interfaces.REST.Transform;
@@ -156,10 +157,31 @@ public class PoultryQuotesController(QuoteExtractionService extractionService) :
             fieldId,
             resource.Value,
             resource.Reason,
-            resource.ExpectedVersion);
+            resource.ExpectedVersion,
+            resource.Evidence);
         await extractionService.CorrectFieldAsync(command, cancellationToken);
         return NoContent();
     }
+
+    [HttpPost("api/v1/quotations/{quotationId:guid}/fields/{fieldId:guid}/conflict-resolution")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult> ResolveFieldConflict(Guid quotationId, Guid fieldId,
+        [FromBody] ResolveFieldConflictResource resource, CancellationToken cancellationToken)
+    {
+        await extractionService.ResolveFieldConflictAsync(quotationId, fieldId, resource.CandidateId, resource.Reason,
+            resource.ExpectedVersion, cancellationToken);
+        return NoContent();
+    }
+
+    [HttpGet("api/v1/quotations/{quotationId:guid}/document/pages/{pageNumber:int}")]
+    [ProducesResponseType<QuotationDocumentPageView>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<QuotationDocumentPageView>> ReadEvidencePage(Guid quotationId, int pageNumber, CancellationToken cancellationToken) =>
+        Ok(await extractionService.GetDocumentPageAsync(quotationId, pageNumber, cancellationToken));
 
     [HttpPost("api/v1/quotations/{quotationId:guid}/lines/{lineId:guid}/specifications")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

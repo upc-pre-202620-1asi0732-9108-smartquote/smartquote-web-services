@@ -1,4 +1,8 @@
-﻿namespace SmartQuote.Modules.QuotationIntake.Application.Views;
+using SmartQuote.Modules.QuotationIntake.Domain.Model.ValueObjects;
+
+namespace SmartQuote.Modules.QuotationIntake.Application.Views;
+
+public record QuotationDocumentPageView(string DocumentSha256, int PageNumber, string Text);
 
 public record PoultryQuoteView(
     Guid QuotationId,
@@ -43,6 +47,7 @@ public record ExtractedFieldView(
     int SourcePageNumber,
     string SourceTextReference,
     string Status,
-    IReadOnlyList<FieldCorrectionView> Corrections);
+    IReadOnlyList<FieldCorrectionView> Corrections,
+    bool HasPendingConflict, IReadOnlyList<ExtractedFieldCandidate> Candidates, Guid? SelectedCandidateId);
 
-public record FieldCorrectionView(string PreviousValue, string CorrectedValue, Guid CorrectedBy, DateTimeOffset CorrectedAt, string Reason);
+public record FieldCorrectionView(string PreviousValue, string CorrectedValue, Guid CorrectedBy, DateTimeOffset CorrectedAt, string Reason, QuotationEvidence? Evidence);

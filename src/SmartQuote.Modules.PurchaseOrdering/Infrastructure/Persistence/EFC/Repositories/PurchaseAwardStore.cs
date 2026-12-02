@@ -9,8 +9,10 @@ public sealed class PurchaseAwardStore(PurchaseOrderingDbContext db) : IPurchase
 {
     public Task<PurchaseAward?> ByIdAsync(Guid id, CancellationToken ct) => db.PurchaseAwards.SingleOrDefaultAsync(a => a.Id == id, ct);
     public Task<PurchaseAward?> ByRequestAsync(Guid requestId, CancellationToken ct) => db.PurchaseAwards.SingleOrDefaultAsync(a => a.RequestId == requestId, ct);
+    public Task<PurchaseAward?> BySimulationAsync(Guid simulationRunId, CancellationToken ct) => db.PurchaseAwards.AsNoTracking()
+        .SingleOrDefaultAsync(a => a.SimulationRunId == simulationRunId, ct);
     public Task<PurchaseAward?> ByKeyAsync(string key, CancellationToken ct) => db.PurchaseAwards.SingleOrDefaultAsync(a => a.IdempotencyKey == key, ct);
-    public async Task<IReadOnlyList<PurchaseOrder>> OrdersAsync(Guid awardId, CancellationToken ct) => await db.PurchaseOrders.Include(o => o.Lines)
+    public async Task<IReadOnlyList<PurchaseOrder>> OrdersAsync(Guid awardId, CancellationToken ct) => await db.PurchaseOrders.AsNoTracking().Include(o => o.Lines)
         .Where(o => o.AwardId == awardId).OrderBy(o => o.OrderNumber).ToListAsync(ct);
     public void Add(PurchaseAward award) => db.PurchaseAwards.Add(award);
     public async Task LockSuppliersAsync(IReadOnlyList<string> taxes, CancellationToken ct)

@@ -38,7 +38,10 @@ public static class SupplyRequestsModule
         services.AddScoped<RequestNotificationService>();
         services.AddScoped<ISupplyWorkflowStore, SupplyWorkflowStore>();
         services.AddScoped<RequestCollaborationService>();
+        services.AddScoped<RequirementProposalService>();
         services.AddScoped<RecurringRequestsService>();
+        services.AddScoped<IPurchaseRequestDraftStore, PurchaseRequestDraftStore>();
+        services.AddScoped<PurchaseRequestDraftService>();
         services.AddScoped<RecurringOccurrenceProcessor>();
         services.TryAddSingleton(TimeProvider.System);
         services.Configure<SmartQuote.API.SupplyRequests.Infrastructure.Recurrence.RecurringRequestsOptions>(configuration.GetSection("SupplyRequests:Recurrence"));

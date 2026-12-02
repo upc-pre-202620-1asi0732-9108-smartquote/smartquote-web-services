@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using SmartQuote.API.Shared.Application.Security;
 using SmartQuote.Modules.EvaluationSimulation.Application;
+using SmartQuote.Modules.EvaluationSimulation.Application.Views;
 using SmartQuote.Modules.EvaluationSimulation.Interfaces.REST.Resources;
 using SmartQuote.Modules.EvaluationSimulation.Interfaces.REST.Transform;
 
@@ -22,6 +23,19 @@ public class SimulationsController(
         var view = SimulationResultResourceFromViewAssembler.ToResource(await simulationService.GetResultAsync(result.RunId, ct));
         return result.WasCreated ? CreatedAtAction(nameof(GetResult), new { simulationRunId = result.RunId.Value }, view) : Ok(view);
     }
+    [HttpPost("api/v1/evaluation-scenarios/{scenarioId:guid}/distributed-simulations/preview")]
+    [ProducesResponseType<DistributedSimulationPreviewView>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<DistributedSimulationPreviewView>> PreviewDistribution(Guid scenarioId,
+        [FromBody] DistributedPinResource resource, CancellationToken ct) =>
+        Ok(await distributedService.PreviewAsync(scenarioId, resource.RequestedItemId, resource.QuotationId, ct));
+
     [HttpPost("api/v1/evaluation-scenarios")]
     [ProducesResponseType<EvaluationScenarioResource>(StatusCodes.Status201Created)]
     public async Task<ActionResult<EvaluationScenarioResource>> CreateScenario(

@@ -1,4 +1,4 @@
-﻿using SmartQuote.API.Shared.Domain;
+using SmartQuote.API.Shared.Domain;
 using SmartQuote.Modules.EvaluationSimulation.Domain.Model.Entities;
 using SmartQuote.Modules.EvaluationSimulation.Domain.Model.Events;
 using SmartQuote.Modules.EvaluationSimulation.Domain.Model.ValueObjects;
@@ -14,6 +14,7 @@ public class SimulationRun : AggregateRoot<SimulationRunId>
     public int CriteriaVersion { get; private set; }
     public InputFingerprint InputFingerprint { get; private set; } = null!;
     public DateTimeOffset ExecutedAt { get; private set; }
+    public DateOnly? OperationDate { get; private set; }
     public Recommendation? Recommendation { get; private set; }
     public ExchangeRateSnapshot? ExchangeRate { get; private set; }
     public string Mode { get; private set; } = "SingleSupplier";
@@ -37,7 +38,7 @@ public class SimulationRun : AggregateRoot<SimulationRunId>
         InputFingerprint inputFingerprint,
         RequestEvaluationSnapshot requestSnapshot,
         IReadOnlyList<QuotationEvaluationSnapshot> quotationSnapshots,
-        ExchangeRateSnapshot? exchangeRate = null)
+        ExchangeRateSnapshot? exchangeRate = null, DateOnly? operationDate = null)
     {
         if (quotationSnapshots.Count < 2)
             throw new DomainException("At least two eligible quotations are required to run a simulation.");
@@ -49,6 +50,7 @@ public class SimulationRun : AggregateRoot<SimulationRunId>
             CriteriaVersion = criteriaVersion,
             InputFingerprint = inputFingerprint,
             ExecutedAt = DateTimeOffset.UtcNow,
+            OperationDate = operationDate,
             RequestSnapshot = requestSnapshot,
             ExchangeRate = exchangeRate
         };

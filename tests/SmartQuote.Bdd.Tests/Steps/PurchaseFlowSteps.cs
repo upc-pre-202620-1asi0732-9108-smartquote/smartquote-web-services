@@ -10,7 +10,7 @@ using Xunit;
 namespace SmartQuote.Bdd.Tests.Steps;
 
 [Binding]
-public sealed class PurchaseFlowSteps
+public sealed partial class PurchaseFlowSteps
 {
     private readonly HttpClient _http = new()
     {

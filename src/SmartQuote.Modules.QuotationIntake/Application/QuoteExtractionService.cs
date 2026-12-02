@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using SmartQuote.API.Shared.Application.Security;
@@ -19,6 +19,7 @@ public class QuoteExtractionService(
     IQuoteExtractionAgent extractionAgent,
     IPurchaseRequestReferenceReader requestReferenceReader,
     IQuotationDocumentStorage documentStorage,
+    IQuotationPageReader pageReader,
     IQuotationIntakeUnitOfWork unitOfWork,
     IDomainEventDispatcher domainEventDispatcher,
     ICurrentUser currentUser,
@@ -86,45 +87,17 @@ public class QuoteExtractionService(
         Exception? failure = null;
         try
         {
-            var content = await documentStorage.GetAsync(quote.SourceDocument.StorageKey, cancellationToken);
+            var content = await ReadStoredDocumentAsync(quote, cancellationToken);
             var document = new QuotationDocument(quote.SourceDocument.FileName, quote.SourceDocument.ContentType, content);
             var result = await extractionAgent.ExtractAsync(document, request, cancellationToken);
             var minimumConfidence = configuration.GetValue("AI:MinimumConfidence", 0.75m);
 
             ValidateExtraction(result);
 
-            string? EvidenceValue(string path) => result.Fields.FirstOrDefault(field =>
-                field.FieldPath.Equals(path, StringComparison.OrdinalIgnoreCase) &&
-                field.IsResolved && field.Confidence >= minimumConfidence)?.Value;
-
-            var data = new ExtractedQuotationData(
-                new SupplierReference(
-                    quote.Supplier.SupplierId,
-                    EvidenceValue("supplier.businessName") ?? quote.Supplier.BusinessName,
-                    EvidenceValue("supplier.taxIdentifier") ?? quote.Supplier.TaxIdentifier),
-                result.ValidUntil,
-                result.Currency?.Trim().ToUpperInvariant(),
-                result.DeliveryLeadTimeDays,
-                result.Lines.Select(line => new ExtractedLineData(
-                    line.Description,
-                    line.Quantity,
-                    line.UnitOfMeasure,
-                    line.UnitPrice,
-                    line.Specifications
-                        .Where(specification => !string.IsNullOrWhiteSpace(specification.Name) && !string.IsNullOrWhiteSpace(specification.Value))
-                        .Select(specification => new QuotedSpecification(
-                            specification.Name,
-                            specification.Value,
-                            specification.UnitOfMeasure))
-                        .ToList())).ToList(),
-                result.Fields.Select(field => new ExtractedFieldData(
-                    field.FieldPath,
-                    field.Value,
-                    field.Confidence,
-                    field.PageNumber,
-                    field.TextReference,
-                    field.IsResolved && field.Confidence >= minimumConfidence && !string.IsNullOrWhiteSpace(field.Value))).ToList());
-
+            var pages = result.SyntheticEvidence && result.Fields.All(field => field.Candidates is null or { Count: 0 })
+                ? [] : pageReader.ReadPages(content, cancellationToken);
+            var review = new QuotationEvidenceReview(quote.SourceDocument.Sha256Hash, pages);
+            var data = QuotationExtractionMaterializer.Build(quote, result, review, minimumConfidence);
             quote.ApplyExtraction(data);
         }
         catch (UnprocessableDocumentException exception)
@@ -192,13 +165,62 @@ public class QuoteExtractionService(
         var quote = await FindOrThrowAsync(command.QuotationId, cancellationToken);
         EnsureVersion(quote.Version, command.ExpectedVersion);
 
-        quote.CorrectField(
-            new ExtractedFieldId(command.FieldId),
-            command.Value,
-            new UserId(currentUser.UserId),
-            command.Reason);
+        QuotationEvidence? evidence = null;
+        if (command.Evidence is { } selection)
+            evidence = await VerifyEvidenceAsync(quote, selection, cancellationToken);
+
+        quote.CorrectField(new ExtractedFieldId(command.FieldId), command.Value,
+            new UserId(currentUser.UserId), command.Reason, evidence);
 
         await unitOfWork.CompleteAsync(cancellationToken);
+    }
+
+    public async Task ResolveFieldConflictAsync(Guid quotationId, Guid fieldId, Guid candidateId,
+        string reason, long expectedVersion, CancellationToken ct)
+    {
+        var quote = await FindOrThrowAsync(quotationId, ct);
+        EnsureVersion(quote.Version, expectedVersion);
+        var field = quote.Fields.SingleOrDefault(field => field.Id.Value == fieldId)
+            ?? throw new NotFoundException("Extracted field was not found.");
+        if (!field.HasPendingConflict) throw new ConflictException("This field has no pending conflict.");
+        var candidate = field.Candidates!.SingleOrDefault(candidate => candidate.Id == candidateId)
+            ?? throw new NotFoundException("Candidate was not found for this field.");
+        var anchor = candidate.Evidence;
+        await VerifyEvidenceAsync(quote, new(anchor.DocumentSha256, anchor.PageNumber, anchor.Fragment, anchor.Offset), ct);
+        quote.ResolveFieldConflict(field.Id, candidateId, new UserId(currentUser.UserId), reason);
+        await unitOfWork.CompleteAsync(ct);
+    }
+
+    public async Task<QuotationDocumentPageView> GetDocumentPageAsync(Guid quotationId, int pageNumber, CancellationToken ct)
+    {
+        var quote = await FindOrThrowAsync(quotationId, ct);
+        var content = await ReadStoredDocumentAsync(quote, ct);
+        var review = new QuotationEvidenceReview(quote.SourceDocument.Sha256Hash, pageReader.ReadPages(content, ct));
+        return new(quote.SourceDocument.Sha256Hash, pageNumber, review.ReadPage(pageNumber));
+    }
+
+    private async Task<QuotationEvidence> VerifyEvidenceAsync(PoultryQuote quote, QuotationEvidenceSelection selection, CancellationToken ct)
+    {
+        if (!quote.SourceDocument.Sha256Hash.Equals(selection.DocumentSha256, StringComparison.OrdinalIgnoreCase))
+            throw new UnprocessableDocumentException("The supplied evidence refers to a different PDF version.");
+        var content = await ReadStoredDocumentAsync(quote, ct);
+        return new QuotationEvidenceReview(quote.SourceDocument.Sha256Hash, pageReader.ReadPages(content, ct))
+            .VerifySelection(selection.PageNumber, selection.Fragment, selection.Offset);
+    }
+
+    private async Task<byte[]> ReadStoredDocumentAsync(PoultryQuote quote, CancellationToken ct)
+    {
+        try
+        {
+            var bytes = await documentStorage.GetAsync(quote.SourceDocument.StorageKey, ct);
+            if (!ComputeSha256(bytes).Equals(quote.SourceDocument.Sha256Hash, StringComparison.OrdinalIgnoreCase))
+                throw new UnprocessableDocumentException("The stored bytes do not match the registered PDF version.");
+            return bytes;
+        }
+        catch (IOException exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw new UnprocessableDocumentException("The stored PDF is unavailable for verification.", exception);
+        }
     }
 
     public async Task AddMissingSpecificationAsync(Guid quotationId, Guid lineId, string name, string value,
@@ -265,7 +287,7 @@ public class QuoteExtractionService(
         if (result.Fields.Any(field =>
                 string.IsNullOrWhiteSpace(field.FieldPath) ||
                 field.Confidence is < 0 or > 1 ||
-                field.PageNumber <= 0))
+                field.PageNumber <= 0 || field.TextReference is null))
             throw new UnprocessableDocumentException("The extraction provider returned invalid field evidence.");
 
         if (result.DeliveryLeadTimeDays is < 0)
@@ -303,7 +325,7 @@ public class QuoteExtractionService(
         quote.RejectionReason,
         quote.CreatedAt,
         quote.UpdatedAt,
-        quote.Lines.Select(line => new QuotationLineView(
+        quote.Lines.OrderBy(line => line.LineNumber).Select(line => new QuotationLineView(
             line.Id,
             line.RequestedItemId,
             line.LineNumber,
@@ -330,7 +352,8 @@ public class QuoteExtractionService(
                 correction.CorrectedValue,
                 correction.CorrectedBy,
                 correction.CorrectedAt,
-                correction.Reason)).ToList())).ToList(),
+                correction.Reason, correction.Evidence)).ToList(), field.HasPendingConflict,
+            field.Candidates ?? [], field.SelectedCandidateId)).ToList(),
         quote.Status.ToString() == "Verified" && quote.ValidUntil >= DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime.AddHours(-5)),
         quote.Status.ToString() != "Verified" ? "NotVerified" : !quote.ValidUntil.HasValue ? "ValidityUnknown" :
             quote.ValidUntil < DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime.AddHours(-5)) ? "Expired" : "Current");

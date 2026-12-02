@@ -7,8 +7,10 @@ namespace SmartQuote.API.SupplyRequests.Infrastructure.Persistence.EFC.Configura
 
 public sealed class SupplyRequestsDbContext(DbContextOptions<SupplyRequestsDbContext> options) : DbContext(options)
 {
+    public DbSet<PurchaseRequestDraft> PurchaseRequestDrafts => Set<PurchaseRequestDraft>();
     public DbSet<PurchaseRequest> PurchaseRequests => Set<PurchaseRequest>();
     public DbSet<RequestNotificationRecord> RequestNotifications => Set<RequestNotificationRecord>();
+    public DbSet<RequirementProposal> RequirementProposals => Set<RequirementProposal>();
     public DbSet<TechnicalClarification> TechnicalClarifications => Set<TechnicalClarification>();
     public DbSet<RecurringRequestSchedule> RecurringRequestSchedules => Set<RecurringRequestSchedule>();
 
@@ -17,6 +19,7 @@ public sealed class SupplyRequestsDbContext(DbContextOptions<SupplyRequestsDbCon
         builder.ApplySupplyRequestsConfiguration();
         builder.ApplyRequestNotificationsConfiguration();
         builder.ApplyRequestWorkflowConfiguration();
+        builder.ApplyDraftConfiguration();
         builder.UseSnakeCaseNamingConvention();
     }
 }

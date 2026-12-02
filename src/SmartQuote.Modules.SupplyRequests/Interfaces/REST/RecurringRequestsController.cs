@@ -22,14 +22,14 @@ public record RecurringScheduleResource(Guid Id, Guid OwnerId, DateOnly StartDat
         s.IsActive, s.NextOccurrenceDate, s.NextOccurrenceAt, s.CreatedAt, s.PausedAt, s.Version, s.Occurrences);
 }
 
-[ApiController, Authorize(Roles = SmartQuoteRoles.ProductionSpecialist)]
+[ApiController, Authorize(Roles = SmartQuoteRoles.ProductionSpecialist), DraftValidationFilter]
 [ProducesResponseType(typeof(ProblemDetails), 400)]
 [ProducesResponseType(typeof(ProblemDetails), 401)]
 [ProducesResponseType(typeof(ProblemDetails), 403)]
 [ProducesResponseType(typeof(ProblemDetails), 404)]
 [ProducesResponseType(typeof(ProblemDetails), 409)]
 [ProducesResponseType(typeof(ProblemDetails), 422)]
-public sealed class RecurringRequestsController(RecurringRequestsService service, PurchaseRequestQueryService queries) : ControllerBase
+public sealed class RecurringRequestsController(RecurringRequestsService service, PurchaseRequestDraftService drafts, PurchaseRequestQueryService queries) : ControllerBase
 {
     [HttpPost("api/v1/recurring-request-schedules")]
     [ProducesResponseType<RecurringScheduleResource>(201)]
@@ -50,18 +50,26 @@ public sealed class RecurringRequestsController(RecurringRequestsService service
     [ProducesResponseType<RecurringScheduleResource>(200)]
     public async Task<ActionResult<RecurringScheduleResource>> Pause(Guid id, ExpectedVersionResource resource, CancellationToken ct) =>
         Ok(RecurringScheduleResource.From(await service.PauseAsync(id, resource.ExpectedVersion, ct)));
+    [HttpGet("api/v1/purchase-requests/{requestId:guid}/draft")]
+    public async Task<ActionResult<PurchaseRequestDraftView>> GetDraft(Guid requestId, CancellationToken ct) =>
+        Ok(await drafts.GetRecurringAsync(requestId, ct));
+
+    [HttpPut("api/v1/purchase-requests/{requestId:guid}/draft/capture")]
+    public async Task<ActionResult<PurchaseRequestDraftView>> Capture(Guid requestId, EditPurchaseRequestDraftResource resource, CancellationToken ct) =>
+        Ok(await drafts.CaptureRecurringAsync(requestId, resource.Content, resource.ExpectedVersion, ct));
+
     [HttpPut("api/v1/purchase-requests/{requestId:guid}/draft")]
     [ProducesResponseType<PurchaseRequestResource>(200)]
     public async Task<ActionResult<PurchaseRequestResource>> Edit(Guid requestId, EditDraftResource r, CancellationToken ct)
     {
-        await service.EditDraftAsync(requestId, CreatePurchaseRequestCommandFromResourceAssembler.ToCommand(new(r.RequiredDate, r.Priority, r.Items)), r.ExpectedVersion, ct);
+        await drafts.EditCompleteRecurringAsync(requestId, CreatePurchaseRequestCommandFromResourceAssembler.ToCommand(new(r.RequiredDate, r.Priority, r.Items)), r.ExpectedVersion, ct);
         return Ok(PurchaseRequestResourceFromViewAssembler.ToResource(await queries.GetByIdAsync(requestId, ct)));
     }
     [HttpPost("api/v1/purchase-requests/{requestId:guid}/submit")]
     [ProducesResponseType<PurchaseRequestResource>(200)]
     public async Task<ActionResult<PurchaseRequestResource>> Submit(Guid requestId, ExpectedVersionResource resource, CancellationToken ct)
     {
-        await service.SubmitAsync(requestId, resource.ExpectedVersion, ct);
+        await drafts.SubmitRecurringAsync(requestId, resource.ExpectedVersion, ct);
         return Ok(PurchaseRequestResourceFromViewAssembler.ToResource(await queries.GetByIdAsync(requestId, ct)));
     }
 }

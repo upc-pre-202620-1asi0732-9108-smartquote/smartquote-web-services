@@ -2,6 +2,8 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using SmartQuote.API.SupplyRequests.Domain.Model.Aggregates;
+using SmartQuote.API.SupplyRequests.Domain.Model.Entities;
+using SmartQuote.API.SupplyRequests.Domain.Model.ValueObjects;
 
 namespace SmartQuote.API.SupplyRequests.Infrastructure.Persistence.EFC.Configuration;
 
@@ -9,6 +11,9 @@ public static class RequestWorkflowModelBuilderExtensions
 {
     private static string Encode(IReadOnlyList<ScheduleItem> value) => JsonSerializer.Serialize(value);
     private static IReadOnlyList<ScheduleItem> Decode(string value) => JsonSerializer.Deserialize<List<ScheduleItem>>(value)!;
+    private static string EncodeDefinition(RequirementDefinition value) => JsonSerializer.Serialize(value);
+    private static RequirementDefinition DecodeDefinition(string value) => JsonSerializer.Deserialize<RequirementDefinition>(value)!;
+
     public static void ApplyRequestWorkflowConfiguration(this ModelBuilder builder)
     {
         builder.Entity<PurchaseRequest>(e =>
@@ -21,6 +26,8 @@ public static class RequestWorkflowModelBuilderExtensions
                 h.ToTable("request_assignment_history", "supply_requests");
                 h.WithOwner().HasForeignKey("purchase_request_id"); h.HasKey(x => x.Id);
                 h.Property(x => x.Id).ValueGeneratedNever(); h.Property(x => x.Reason).HasMaxLength(2000);
+                h.Property(x => x.NextStep).HasMaxLength(500);
+                h.Property(x => x.ContextNote).HasMaxLength(2000);
             });
             e.OwnsMany(r => r.RequirementRevisions, h =>
             {
@@ -59,6 +66,22 @@ public static class RequestWorkflowModelBuilderExtensions
             e.Property(x => x.Status).HasMaxLength(30);
             e.HasIndex(x => new { x.SpecialistId, x.Status }); e.HasIndex(x => x.RequestId);
             e.HasOne<PurchaseRequest>().WithMany().HasForeignKey(x => x.RequestId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<RequirementProposal>(e =>
+        {
+            e.ToTable("requirement_proposals", "supply_requests");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.RequestId).HasConversion(id => id.Value, value => new PurchaseRequestId(value));
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Reason).HasMaxLength(2000);
+            e.Property(x => x.DecisionReason).HasMaxLength(2000);
+            e.Property(x => x.Previous).HasColumnType("jsonb").HasConversion(v => EncodeDefinition(v), v => DecodeDefinition(v));
+            e.Property(x => x.Proposed).HasColumnType("jsonb").HasConversion(v => EncodeDefinition(v), v => DecodeDefinition(v));
+            e.HasOne<TechnicalClarification>().WithMany().HasForeignKey(x => x.ClarificationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.ClarificationId, x.ProposedAt });
+            e.HasIndex(x => new { x.RequestId, x.ItemId, x.RequirementId }).IsUnique().HasFilter("status = 'Pending'");
         });
         builder.Entity<RecurringRequestSchedule>(e =>
         {

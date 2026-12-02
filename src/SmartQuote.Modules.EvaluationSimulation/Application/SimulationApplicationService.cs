@@ -53,20 +53,17 @@ public class SimulationApplicationService(
         if (!requestSnapshot.Status.Equals("Evaluation", StringComparison.OrdinalIgnoreCase))
             throw new DomainException("The purchase request must be in Evaluation status before running a simulation.");
 
-        ExchangeRateSnapshot? exchangeRate = null;
-        if (currencies.Contains("USD"))
-        {
-            var utcNow = timeProvider.GetUtcNow();
-            var peruDate = DateOnly.FromDateTime(utcNow.UtcDateTime.AddHours(-5));
-            exchangeRate = await exchangeRateProvider.GetUsdToPenAsync(peruDate, cancellationToken);
-        }
+        var operationDate = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime.AddHours(-5));
+        var exchangeRate = currencies.Contains("USD")
+            ? await exchangeRateProvider.GetUsdToPenAsync(operationDate, cancellationToken)
+            : null;
 
-        var fingerprint = InputFingerprint.FromParts(dataset.CalculateFingerprint(exchangeRate, DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime.AddHours(-5))).Value, scenario.CalculateDefinitionFingerprint().Value);
+        var fingerprint = InputFingerprint.FromParts(dataset.CalculateFingerprint(exchangeRate, operationDate).Value, scenario.CalculateDefinitionFingerprint().Value);
         var existingRun = await runRepository.FindByFingerprintAsync(fingerprint, cancellationToken);
         if (existingRun is not null)
             return new SimulationRunExecutionResult(existingRun.Id, false);
 
-        var run = simulationEngine.Run(scenario, dataset, exchangeRate, DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime.AddHours(-5)));
+        var run = simulationEngine.Run(scenario, dataset, exchangeRate, operationDate);
 
         await runRepository.AddAsync(run, cancellationToken);
         await unitOfWork.CompleteAsync(cancellationToken);

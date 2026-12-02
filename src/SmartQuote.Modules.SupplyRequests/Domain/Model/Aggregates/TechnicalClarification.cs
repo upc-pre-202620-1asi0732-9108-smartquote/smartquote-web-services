@@ -42,7 +42,7 @@ public sealed class TechnicalClarification
     public void MarkRead(DateTimeOffset now) { if (NoticeReadAt is null) { NoticeReadAt = now; Version++; } }
     public void MarkRevisionApplied()
     {
-        if (Status != "Answered") throw new DomainException("A requirement revision needs an answered clarification.");
+        if (Status is not ("Pending" or "Answered")) throw new DomainException("A requirement revision needs an open clarification.");
         Status = "RevisionApplied"; Version++;
     }
     private static void ValidateText(string value)

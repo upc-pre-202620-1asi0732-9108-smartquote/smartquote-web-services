@@ -8,7 +8,7 @@ using SmartQuote.API.SupplyRequests.Domain.Model.ValueObjects;
 namespace SmartQuote.API.SupplyRequests.Application;
 
 public sealed class RequestCollaborationService(IPurchaseRequestRepository requests, ISupplyWorkflowStore store,
-    ISupplyRequestsUnitOfWork uow, IRequestUserDirectory users, ICurrentUser actor, TimeProvider clock, IDomainEventDispatcher events)
+    ISupplyRequestsUnitOfWork uow, IRequestUserDirectory users, ICurrentUser actor, TimeProvider clock)
 {
     public static void CheckVersion(long actual, long expected)
     {
@@ -25,21 +25,24 @@ public sealed class RequestCollaborationService(IPurchaseRequestRepository reque
     private async Task<TechnicalClarification> Clarification(Guid id, CancellationToken ct) =>
         await store.GetClarificationAsync(id, ct) ?? throw new NotFoundException("Technical clarification was not found.");
 
-    public async Task AssignAsync(Guid requestId, Guid analystId, string? reason, long version, CancellationToken ct)
+    public async Task AssignAsync(Guid requestId, Guid analystId, string? reason, long version, string? nextStep, string? contextNote, CancellationToken ct)
     {
         if (!actor.IsInRole(SmartQuoteRoles.PurchaseManager)) throw new UnauthorizedAccessException();
         await RequireActiveRole(actor.UserId, SmartQuoteRoles.PurchaseManager, ct);
         await RequireActiveRole(analystId, SmartQuoteRoles.PurchaseAnalyst, ct);
         var request = await Request(requestId, ct);
         CheckVersion(request.Version, version);
-        request.AssignAnalyst(analystId, actor.UserId, reason, clock.GetUtcNow());
+        request.AssignAnalyst(analystId, actor.UserId, reason, clock.GetUtcNow(), nextStep, contextNote);
         await uow.CompleteAsync(ct);
     }
 
     public async Task<IReadOnlyList<RequestAssignmentEntry>> AssignmentHistoryAsync(Guid requestId, CancellationToken ct)
     {
         if (!IsPurchasing()) throw new UnauthorizedAccessException();
-        return (await Request(requestId, ct)).AssignmentHistory;
+        var request = await Request(requestId, ct);
+        var mayReadContext = actor.IsInRole(SmartQuoteRoles.PurchaseManager) || request.AssignedAnalystId == actor.UserId;
+        return request.AssignmentHistory.OrderBy(entry => entry.AppliedAtRequestVersion ?? 0).ThenBy(entry => entry.AssignedAt)
+            .Select(entry => mayReadContext ? entry : entry with { NextStep = null, ContextNote = null }).ToArray();
     }
 
     public async Task<TechnicalClarification> RegisterAsync(Guid requestId, Guid itemId, Guid requirementId,
@@ -92,23 +95,6 @@ public sealed class RequestCollaborationService(IPurchaseRequestRepository reque
         var clarification = await RecipientAsync(id, ct);
         clarification.MarkRead(clock.GetUtcNow());
         await uow.CompleteAsync(ct);
-    }
-
-    public async Task<RequirementRevision> ReviseAsync(Guid id, TechnicalRequirement replacement, string reason,
-        long clarificationVersion, long requestVersion, CancellationToken ct)
-    {
-        var clarification = await RecipientAsync(id, ct);
-        var request = await Request(clarification.RequestId, ct);
-        CheckVersion(clarification.Version, clarificationVersion);
-        CheckVersion(request.Version, requestVersion);
-        if (clarification.SourceTechnicalRevision != request.TechnicalRevision)
-            throw new ConflictException("The technical specification changed after this consultation. Register a new clarification.");
-        clarification.MarkRevisionApplied();
-        request.ReviseRequirement(id, clarification.ItemId, clarification.RequirementId, replacement, actor.UserId, reason, clock.GetUtcNow());
-        await uow.CompleteAsync(ct);
-        await events.DispatchAsync(request.DomainEvents, ct);
-        request.ClearDomainEvents();
-        return request.RequirementRevisions.Last();
     }
 
     public async Task<IReadOnlyList<RequirementRevision>> RevisionsAsync(Guid requestId, CancellationToken ct)

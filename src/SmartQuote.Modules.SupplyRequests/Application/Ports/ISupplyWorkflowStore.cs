@@ -1,4 +1,5 @@
 using SmartQuote.API.SupplyRequests.Domain.Model.Aggregates;
+using SmartQuote.API.SupplyRequests.Domain.Model.ValueObjects;
 
 namespace SmartQuote.API.SupplyRequests.Application.Ports;
 
@@ -18,6 +19,10 @@ public interface ISupplyWorkflowStore
     Task<TechnicalClarification?> GetClarificationAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyList<TechnicalClarification>> ListClarificationsAsync(Guid? requestId, Guid? recipientId, string? status, int page, int pageSize, CancellationToken ct);
     void AddClarification(TechnicalClarification clarification);
+    Task<RequirementProposal?> GetProposalAsync(Guid clarificationId, Guid id, CancellationToken ct);
+    Task<IReadOnlyList<RequirementProposal>> ListProposalsAsync(Guid clarificationId, int skip, int take, CancellationToken ct);
+    Task<bool> HasPendingProposalAsync(PurchaseRequestId requestId, Guid itemId, Guid requirementId, CancellationToken ct);
+    void AddProposal(RequirementProposal proposal);
     void AddSchedule(RecurringRequestSchedule schedule);
     Task<IReadOnlyList<RecurringRequestSchedule>> ListSchedulesAsync(Guid owner, int page, int pageSize, CancellationToken ct);
     Task<RecurringRequestSchedule?> GetScheduleAsync(Guid id, CancellationToken ct);

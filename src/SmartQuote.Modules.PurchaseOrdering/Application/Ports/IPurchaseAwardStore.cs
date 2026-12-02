@@ -7,6 +7,7 @@ public interface IPurchaseAwardStore
 {
     Task<PurchaseAward?> ByIdAsync(Guid id, CancellationToken ct);
     Task<PurchaseAward?> ByRequestAsync(Guid requestId, CancellationToken ct);
+    Task<PurchaseAward?> BySimulationAsync(Guid simulationRunId, CancellationToken ct);
     Task<PurchaseAward?> ByKeyAsync(string key, CancellationToken ct);
     Task<IReadOnlyList<PurchaseOrder>> OrdersAsync(Guid awardId, CancellationToken ct);
     void Add(PurchaseAward award);

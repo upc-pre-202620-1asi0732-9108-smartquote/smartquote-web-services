@@ -16,7 +16,17 @@ public class PurchaseRequestQueryService(IPurchaseRequestRepository repository, 
     {
         var request = await FindOrThrowAsync(requestId, cancellationToken);
         EnsureCanRead(request);
-        return ToView(request);
+        var view = ToView(request);
+        if (currentUser.IsInRole(SmartQuoteRoles.PurchaseManager) ||
+            (currentUser.IsInRole(SmartQuoteRoles.PurchaseAnalyst) && request.AssignedAnalystId == currentUser.UserId))
+        {
+            var latest = request.AssignmentHistory.Where(entry => entry.AnalystId == request.AssignedAnalystId)
+                .OrderByDescending(entry => entry.AppliedAtRequestVersion ?? 0).ThenByDescending(entry => entry.AssignedAt).FirstOrDefault();
+            if (latest is { PreviousAnalystId: { } previous, NextStep: { } nextStep, ContextNote: { } context })
+                view = view with { CurrentHandoff = new(latest.Id, previous, latest.AnalystId, latest.AssignedBy,
+                    latest.AssignedAt, nextStep, context) };
+        }
+        return view;
     }
 
     public async Task<RequestHistoryView> GetHistoryAsync(Guid requestId, CancellationToken cancellationToken = default)

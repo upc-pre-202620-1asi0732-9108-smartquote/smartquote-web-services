@@ -47,7 +47,8 @@ public class PurchaseRequest : AggregateRoot<PurchaseRequestId>
 
     private PurchaseRequest() { }
 
-    public void AssignAnalyst(Guid analystId, Guid actorId, string? reason, DateTimeOffset now)
+    public void AssignAnalyst(Guid analystId, Guid actorId, string? reason, DateTimeOffset now,
+        string? nextStep = null, string? contextNote = null)
     {
         if (!IsActive) throw new DomainException("Only active submitted requests can be assigned.");
         if (analystId == Guid.Empty) throw new DomainException("An analyst is required.");
@@ -55,7 +56,14 @@ public class PurchaseRequest : AggregateRoot<PurchaseRequestId>
         if (AssignedAnalystId.HasValue && string.IsNullOrWhiteSpace(reason))
             throw new DomainException("Reassignment requires a reason.");
         if (reason?.Length > 2000) throw new DomainException("Assignment reason cannot exceed 2000 characters.");
-        _assignmentHistory.Add(new(Guid.NewGuid(), AssignedAnalystId, analystId, actorId, now, reason?.Trim()));
+        nextStep = nextStep?.Trim();
+        contextNote = contextNote?.Trim();
+        if (AssignedAnalystId.HasValue && (string.IsNullOrWhiteSpace(nextStep) || string.IsNullOrWhiteSpace(contextNote)))
+            throw new DomainException("Reassignment requires a next step and a context note.");
+        if (nextStep?.Length > 500 || contextNote?.Length > 2000)
+            throw new DomainException("Next step and context note cannot exceed 500 and 2000 characters respectively.");
+        _assignmentHistory.Add(new(Guid.NewGuid(), AssignedAnalystId, analystId, actorId, now, reason?.Trim(),
+            string.IsNullOrEmpty(nextStep) ? null : nextStep, string.IsNullOrEmpty(contextNote) ? null : contextNote, Version + 1));
         AssignedAnalystId = analystId;
         Touch(now);
     }
@@ -87,7 +95,7 @@ public class PurchaseRequest : AggregateRoot<PurchaseRequestId>
     }
 
     public static PurchaseRequest CreateDraft(UserId requesterId, DateOnly requiredDate, RequestPriority priority,
-        IEnumerable<RequestedItem> items, Guid occurrenceId, DateTimeOffset now)
+        IEnumerable<RequestedItem> items, Guid? occurrenceId, DateTimeOffset now)
     {
         var request = new PurchaseRequest { Id = new(Guid.NewGuid()), RequesterId = requesterId,
             RequiredDate = requiredDate, Priority = priority, Status = RequestStatus.Draft, Version = 1,
@@ -100,11 +108,17 @@ public class PurchaseRequest : AggregateRoot<PurchaseRequestId>
     public void UpdateDraft(DateOnly requiredDate, RequestPriority priority, IEnumerable<RequestedItem> items, DateTimeOffset now)
     {
         if (Status != RequestStatus.Draft) throw new DomainException("Only a draft can be edited.");
-        var validated = CreateDraft(RequesterId, requiredDate, priority, items, ScheduleOccurrenceId ?? Guid.Empty, now);
+        var validated = CreateDraft(RequesterId, requiredDate, priority, items, ScheduleOccurrenceId, now);
         RequiredDate = requiredDate;
         Priority = priority;
         _items.Clear();
         _items.AddRange(validated.Items);
+        Touch(now);
+    }
+
+    public void MarkDraftEdited(DateTimeOffset now)
+    {
+        if (Status != RequestStatus.Draft) throw new DomainException("Only a draft can be edited.");
         Touch(now);
     }
 
@@ -115,7 +129,7 @@ public class PurchaseRequest : AggregateRoot<PurchaseRequestId>
         if (_items.Count == 0 || _items.Any(i => !i.HasMandatoryRequirement()))
             throw new DomainException("Each request item needs a mandatory requirement.");
         Status = RequestStatus.Submitted;
-        _statusHistory.Add(RequestStatusEntry.Create(RequestStatus.Draft, Status, RequesterId, "Specialist confirmed recurring request."));
+        _statusHistory.Add(RequestStatusEntry.Create(RequestStatus.Draft, Status, RequesterId, ScheduleOccurrenceId.HasValue ? "Specialist confirmed recurring request." : "Specialist confirmed purchase request draft."));
         Touch(now);
         AddDomainEvent(new PurchaseRequestSubmitted(Id, RequesterId, now));
     }

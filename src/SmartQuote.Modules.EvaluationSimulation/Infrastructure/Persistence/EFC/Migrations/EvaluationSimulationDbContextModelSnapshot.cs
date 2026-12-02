@@ -154,6 +154,10 @@ namespace SmartQuote.Modules.EvaluationSimulation.Infrastructure.Persistence.EFC
                         .HasDefaultValue("SingleSupplier")
                         .HasColumnName("mode");
 
+                    b.Property<DateOnly?>("OperationDate")
+                        .HasColumnType("date")
+                        .HasColumnName("operation_date");
+
                     b.Property<Guid>("ScenarioId")
                         .HasColumnType("uuid")
                         .HasColumnName("evaluation_scenario_id");

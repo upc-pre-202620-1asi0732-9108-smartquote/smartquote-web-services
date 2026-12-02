@@ -1,4 +1,4 @@
-﻿namespace SmartQuote.Modules.QuotationIntake.Domain.Model.ValueObjects;
+namespace SmartQuote.Modules.QuotationIntake.Domain.Model.ValueObjects;
 
 public record ExtractedFieldData(
     string FieldPath,
@@ -6,4 +6,6 @@ public record ExtractedFieldData(
     decimal Confidence,
     int PageNumber,
     string TextReference,
-    bool IsResolved);
+    bool IsResolved,
+    IReadOnlyList<ExtractedFieldCandidate>? Candidates = null,
+    bool RequiresReview = false);
