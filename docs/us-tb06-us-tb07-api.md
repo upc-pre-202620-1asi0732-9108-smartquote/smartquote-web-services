@@ -26,7 +26,7 @@ La respuesta es `204`. Recargar el detalle antes de confirmar. Se conserva el ID
 
 ## US-TB07 · Anclar una corrección a su PDF
 
-1. Consultar `GET /api/v1/quotations/{quotationId}/document/pages/{pageNumber}` con página desde 1. Devuelve `documentSha256`, `pageNumber` y el texto normalizado de esa página.
+1. Consultar `GET /api/v1/quotations/{quotationId}/document/pages/{pageNumber}` con página desde 1. Devuelve `documentSha256`, `pageNumber`, `pageCount` y el texto normalizado de esa página. `pageCount` indica el total de páginas del PDF.
 2. Conservar el fragmento seleccionado y, si se repite, su `offset`. El desplazamiento se mide en unidades UTF‑16 desde cero sobre el campo `text` devuelto por la API.
 3. Enviar `PUT /api/v1/quotations/{quotationId}/fields/{fieldId}` con el valor corregido y `evidence`:
 

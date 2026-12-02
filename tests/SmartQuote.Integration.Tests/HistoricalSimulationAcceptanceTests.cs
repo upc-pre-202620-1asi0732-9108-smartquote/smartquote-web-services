@@ -86,8 +86,13 @@ public sealed class HistoricalSimulationAcceptanceTests
 
         var calls = flow.Factory.ExchangeRate.Calls;
         flow.Factory.ExchangeRate.Unavailable = true;
-        using var response = await flow.Analyst.GetAsync(RunPath(run) + "/comparative-export");
+        using var download = new HttpRequestMessage(HttpMethod.Get, RunPath(run) + "/comparative-export");
+        var origin = Environment.GetEnvironmentVariable("Cors__AllowedOrigins__0") ?? "http://localhost:5173";
+        download.Headers.Add("Origin", origin);
+        using var response = await flow.Analyst.SendAsync(download);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("Content-Disposition", response.Headers.GetValues("Access-Control-Expose-Headers").Single(),
+            StringComparison.OrdinalIgnoreCase);
         Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response.Content.Headers.ContentType?.MediaType);
         Assert.Contains(".xlsx", response.Content.Headers.ContentDisposition?.FileName);
         using var document = SpreadsheetDocument.Open(new MemoryStream(await response.Content.ReadAsByteArrayAsync()), false);

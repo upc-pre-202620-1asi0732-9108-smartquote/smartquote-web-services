@@ -2,7 +2,7 @@ using SmartQuote.Modules.QuotationIntake.Domain.Model.ValueObjects;
 
 namespace SmartQuote.Modules.QuotationIntake.Application.Views;
 
-public record QuotationDocumentPageView(string DocumentSha256, int PageNumber, string Text);
+public record QuotationDocumentPageView(string DocumentSha256, int PageNumber, string Text, int PageCount);
 
 public record PoultryQuoteView(
     Guid QuotationId,
